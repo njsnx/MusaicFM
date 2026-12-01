@@ -22,6 +22,8 @@ static ASWebAuthenticationSessionCompletionHandler heldAuthenticationCallback;
 static NSUInteger interceptedAuthenticationStarts;
 static NSUInteger tokenExchanges;
 static dispatch_block_t heldTokenSuccess;
+static NSString *heldTokenVerifier;
+static NSError *heldAuthenticationError;
 
 // Real session construction, but its start method is intercepted so no browser
 // or external authentication session is opened by this fixture.
@@ -43,6 +45,11 @@ static void holdTokenExchange(id object, SEL selector, NSString *code, NSString 
                               dispatch_block_t completion, void (^failure)(NSError *)) {
     tokenExchanges++;
     heldTokenSuccess = [completion copy];
+    heldTokenVerifier = [verifier copy];
+}
+
+static void holdAuthenticationError(id object, SEL selector, NSError *error) {
+    heldAuthenticationError = error;
 }
 
 static RefreshCompletion heldRefresh;
@@ -146,6 +153,49 @@ static PreferencesViewController *openController(void) {
     [controller.window makeKeyAndOrderFront:nil];
     pump(0.4);
     return controller;
+}
+
+static void checkRejectedCallback(NSInteger expectedCode, NSString *label,
+                                 void (^configure)(NSURLComponents *, NSString *)) {
+    Preferences *preferences = [Preferences preferences];
+    PreferencesViewController *controller = openController();
+    // Opening the preview starts its renderer, which reloads the fixture store.
+    // Set the signed-out precondition afterwards so this action starts sign-in
+    // rather than taking the existing-account sign-out branch.
+    preferences.spotifyToken = nil; preferences.spotifyRefresh = nil;
+    heldAuthenticationError = nil;
+    heldAuthenticationCallback = nil;
+    NSUInteger exchangesBefore = tokenExchanges;
+    NSUInteger startsBefore = interceptedAuthenticationStarts;
+    NSURL *credentialURL = [Preferences.sharedSnapshotURL.URLByDeletingLastPathComponent
+        URLByAppendingPathComponent:@"test-credentials.plist"];
+    NSData *credentialsBefore = [NSData dataWithContentsOfURL:credentialURL];
+    [(id)controller loginSpotify:[controller valueForKey:@"spotifySignIn"]];
+    NSString *state = [controller valueForKey:@"authenticationState"];
+    BOOL started = interceptedAuthenticationStarts == startsBefore + 1 && state.length > 0 && heldAuthenticationCallback != nil;
+    check(started, [label stringByAppendingString:@" starts a fresh isolated sign-in attempt"]);
+    if (!started) { [controller.window close]; return; }
+    NSURLComponents *callback = [NSURLComponents componentsWithString:spotifyRedirectUrl];
+    callback.queryItems = @[[NSURLQueryItem queryItemWithName:@"state" value:state],
+                            [NSURLQueryItem queryItemWithName:@"code" value:@"fixture-auth-code"]];
+    configure(callback, state);
+    heldAuthenticationCallback(callback.URL, nil);
+    pump(0.05);
+    check([heldAuthenticationError.domain isEqual:@"com.obrhoff.MusaicFM.Auth"] && heldAuthenticationError.code == expectedCode,
+          [label stringByAppendingString:@" reports its specific authentication error"]);
+    NSData *credentialsAfter = [NSData dataWithContentsOfURL:credentialURL];
+    BOOL storageUnchanged = (!credentialsBefore && !credentialsAfter) || [credentialsAfter isEqual:credentialsBefore];
+    check(tokenExchanges == exchangesBefore && !preferences.spotifyToken.length && !preferences.spotifyRefresh.length && storageUnchanged,
+          [label stringByAppendingString:@" never exchanges or stores credentials"]);
+    check(![[controller valueForKey:@"authenticationInProgress"] boolValue] &&
+          [controller valueForKey:@"authenticationState"] == nil && [controller valueForKey:@"codeVerifier"] == nil &&
+          [[controller valueForKey:@"spotifySignIn"] isEnabled],
+          [label stringByAppendingString:@" clears the attempt and enables retry"]);
+    NSString *description = heldAuthenticationError.localizedDescription;
+    check(description.length > 0 && ![description containsString:@"fixture-auth-code"] &&
+          !(state.length && [description containsString:state]) && ![description containsString:@"fixture-untrusted-provider-text"],
+          [label stringByAppendingString:@" does not expose callback credentials or untrusted provider text"]);
+    [controller.window close];
 }
 
 static void deliverRefresh(NSArray *items, NSError *error) {
@@ -408,10 +458,88 @@ int main(int argc, const char *argv[]) {
         heldTokenSuccess(); pump(0.05);
         check([preferences.artworks isEqualToArray:beforeLateGrant] && preferences.mode == beforeLateMode && !tokenClosing.window.isVisible,
               @"A token-success callback arriving after close cannot clear artwork or switch the selected source");
+        Method showError = class_getInstanceMethod(PreferencesViewController.class, NSSelectorFromString(@"showError:"));
+        IMP originalShowError = method_setImplementation(showError, (IMP)holdAuthenticationError);
+        PreferencesViewController *rootCallbackController = openController();
+        preferences.spotifyToken = nil; preferences.spotifyRefresh = nil;
+        heldAuthenticationError = nil; heldTokenSuccess = nil; heldTokenVerifier = nil;
+        NSUInteger exchangesBeforeRoot = tokenExchanges;
+        [(id)rootCallbackController loginSpotify:[rootCallbackController valueForKey:@"spotifySignIn"]];
+        NSString *rootVerifier = [[rootCallbackController valueForKey:@"codeVerifier"] copy];
+        NSURLComponents *rootCallback = [NSURLComponents componentsWithString:spotifyRedirectUrl];
+        rootCallback.path = @"/";
+        rootCallback.queryItems = @[[NSURLQueryItem queryItemWithName:@"state" value:[rootCallbackController valueForKey:@"authenticationState"]],
+            [NSURLQueryItem queryItemWithName:@"code" value:@"fixture-root-auth-code"]];
+        heldAuthenticationCallback(rootCallback.URL, nil); pump(0.1);
+        check(tokenExchanges == exchangesBeforeRoot + 1 && heldTokenSuccess != nil && heldAuthenticationError == nil,
+              @"A verified root-slash callback reaches token exchange for the registered empty-path authority");
+        check(rootVerifier.length > 0 && [heldTokenVerifier isEqual:rootVerifier],
+              @"Root-slash callback normalization preserves the original PKCE verifier");
+        [rootCallbackController.window close];
+        checkRejectedCallback(7, @"Verified Spotify access denial", ^(NSURLComponents *response, NSString *nonce) {
+            response.queryItems = @[[NSURLQueryItem queryItemWithName:@"state" value:nonce],
+                [NSURLQueryItem queryItemWithName:@"error" value:@"access_denied"],
+                [NSURLQueryItem queryItemWithName:@"error_description" value:@"fixture-untrusted-provider-text"]];
+        });
+        check([heldAuthenticationError.localizedDescription containsString:@"declined or cancelled"],
+              @"A verified Spotify denial is distinguished from an unverifiable response");
+        checkRejectedCallback(8, @"Verified Spotify configuration error", ^(NSURLComponents *response, NSString *nonce) {
+            response.queryItems = @[[NSURLQueryItem queryItemWithName:@"state" value:nonce],
+                [NSURLQueryItem queryItemWithName:@"error" value:@"invalid_request"]];
+        });
+        check([heldAuthenticationError.localizedDescription containsString:@"invalid_request"],
+              @"A known OAuth error has a safe actionable identifier");
+        checkRejectedCallback(8, @"Unrecognised Spotify error", ^(NSURLComponents *response, NSString *nonce) {
+            response.queryItems = @[[NSURLQueryItem queryItemWithName:@"state" value:nonce],
+                [NSURLQueryItem queryItemWithName:@"error" value:@"fixture-untrusted-provider-text"]];
+        });
+        checkRejectedCallback(6, @"Contradictory Spotify code and error", ^(NSURLComponents *response, NSString *nonce) {
+            response.queryItems = [response.queryItems arrayByAddingObject:[NSURLQueryItem queryItemWithName:@"error" value:@"access_denied"]];
+        });
+        checkRejectedCallback(5, @"Mismatched sign-in state", ^(NSURLComponents *response, NSString *nonce) {
+            response.queryItems = @[[NSURLQueryItem queryItemWithName:@"state" value:@"different-fixture-state"],
+                [NSURLQueryItem queryItemWithName:@"code" value:@"fixture-auth-code"]];
+        });
+        checkRejectedCallback(5, @"Unverified provider denial", ^(NSURLComponents *response, NSString *nonce) {
+            response.queryItems = @[[NSURLQueryItem queryItemWithName:@"error" value:@"access_denied"]];
+        });
+        checkRejectedCallback(3, @"Unexpected callback host", ^(NSURLComponents *response, NSString *nonce) {
+            response.host = @"unexpected-fixture-host";
+        });
+        checkRejectedCallback(3, @"Unexpected callback path", ^(NSURLComponents *response, NSString *nonce) {
+            response.path = @"/unexpected";
+        });
+        checkRejectedCallback(3, @"Unexpected callback scheme", ^(NSURLComponents *response, NSString *nonce) {
+            response.scheme = @"unexpected-fixture-scheme";
+        });
+        checkRejectedCallback(3, @"Unexpected callback port", ^(NSURLComponents *response, NSString *nonce) {
+            response.port = @1234;
+        });
+        checkRejectedCallback(3, @"Callback containing user information", ^(NSURLComponents *response, NSString *nonce) {
+            response.user = @"fixture-user";
+        });
+        checkRejectedCallback(3, @"Callback containing a fragment", ^(NSURLComponents *response, NSString *nonce) {
+            response.fragment = @"fixture-fragment";
+        });
+        checkRejectedCallback(4, @"Duplicate callback state", ^(NSURLComponents *response, NSString *nonce) {
+            response.queryItems = [response.queryItems arrayByAddingObject:[NSURLQueryItem queryItemWithName:@"state" value:nonce]];
+        });
+        checkRejectedCallback(4, @"Duplicate callback code", ^(NSURLComponents *response, NSString *nonce) {
+            response.queryItems = [response.queryItems arrayByAddingObject:[NSURLQueryItem queryItemWithName:@"code" value:@"second-fixture-code"]];
+        });
+        checkRejectedCallback(9, @"Missing callback code", ^(NSURLComponents *response, NSString *nonce) {
+            response.queryItems = @[[NSURLQueryItem queryItemWithName:@"state" value:nonce]];
+        });
+        checkRejectedCallback(9, @"Empty callback code", ^(NSURLComponents *response, NSString *nonce) {
+            response.queryItems = @[[NSURLQueryItem queryItemWithName:@"state" value:nonce],
+                [NSURLQueryItem queryItemWithName:@"code" value:@""]];
+        });
+        method_setImplementation(showError, originalShowError);
+        heldAuthenticationError = nil;
         method_setImplementation(exchange, originalExchange);
         method_exchangeImplementations(sessionStart, heldStart);
         method_exchangeImplementations(sessionInit, heldInit);
-        heldAuthenticationCallback = nil; heldTokenSuccess = nil;
+        heldAuthenticationCallback = nil; heldTokenSuccess = nil; heldTokenVerifier = nil;
         method_setImplementation(refresh, originalRefresh);
         printf("\nPreferences UI assertions: %lu; failures: %lu\n", (unsigned long)assertions, (unsigned long)failures);
         puts("Evidence uses the actual native controller/nib and labelled local artwork fixtures. Provider refresh is held/injected; no live login, personal defaults, Keychain, or lock-screen host is exercised.");

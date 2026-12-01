@@ -11,6 +11,7 @@
 @import AuthenticationServices;
 @import Security;
 #import <CommonCrypto/CommonDigest.h>
+#import <os/log.h>
 
 #import "PreferencesViewController.h"
 #import "Preferences.h"
@@ -20,6 +21,18 @@
 #import "Factory.h"
 #import "MusaicFMView.h"
 #import "NSBundle+Bundle.h"
+
+// Keep these codes stable so a report can identify the failed validation step
+// without recording the callback URL, authorization code, or state nonce.
+typedef NS_ENUM(NSInteger, MusaicFMSpotifyAuthenticationError) {
+    MusaicFMSpotifyAuthenticationUnexpectedCallback = 3,
+    MusaicFMSpotifyAuthenticationDuplicateParameter = 4,
+    MusaicFMSpotifyAuthenticationStateMismatch = 5,
+    MusaicFMSpotifyAuthenticationContradictoryResponse = 6,
+    MusaicFMSpotifyAuthenticationAccessDenied = 7,
+    MusaicFMSpotifyAuthenticationProviderError = 8,
+    MusaicFMSpotifyAuthenticationMissingCode = 9
+};
 
 // Runtime lookup keeps Music automation out of the legacy screensaver bundle.
 @protocol MusaicFMSettingsMusicProvider <NSObject>
@@ -542,7 +555,7 @@
                 if (![error.domain isEqual:ASWebAuthenticationSessionErrorDomain] || error.code != ASWebAuthenticationSessionErrorCodeCanceledLogin) [self showError:error];
                 return;
             }
-            NSURLComponents *callback = [NSURLComponents componentsWithURL:callbackURL resolvingAgainstBaseURL:NO];
+            NSURLComponents *callback = callbackURL ? [NSURLComponents componentsWithURL:callbackURL resolvingAgainstBaseURL:NO] : nil;
             NSMutableDictionary *query = [NSMutableDictionary new];
             BOOL duplicate = NO;
             NSMutableSet *seen = [NSMutableSet new];
@@ -551,17 +564,77 @@
                 [seen addObject:item.name];
                 if (item.value) query[item.name] = item.value;
             }
-            BOOL matches = !query[@"error"] && !duplicate && !callback.user && !callback.password && !callback.fragment && [callback.scheme.lowercaseString isEqual:expected.scheme.lowercaseString] &&
-                [(callback.host ?: @"") isEqual:(expected.host ?: @"")] &&
-                [(callback.path ?: @"") isEqual:(expected.path ?: @"")] &&
-                [(callback.port ?: @0) isEqual:(expected.port ?: @0)] &&
-                [query[@"state"] isEqual:self.authenticationState] && [query[@"code"] length] > 0;
+            BOOL schemeMatches = callback.scheme.length && [callback.scheme.lowercaseString isEqual:expected.scheme.lowercaseString];
+            BOOL hostMatches = [(callback.host ?: @"") isEqual:(expected.host ?: @"")];
+            BOOL expectedPathEmpty = !expected.path.length;
+            BOOL pathIsRoot = [callback.path isEqual:@"/"];
+            // The inherited authority callback has no registered path. Accept
+            // its root-slash form too, while every other path stays exact. The
+            // token exchange still uses the original registered redirect URI.
+            BOOL pathMatches = [(callback.path ?: @"") isEqual:(expected.path ?: @"")] ||
+                (expectedPathEmpty && expected.host.length > 0 && pathIsRoot);
+            BOOL portMatches = [(callback.port ?: @0) isEqual:(expected.port ?: @0)];
+            BOOL hasUserInfo = callback.user != nil || callback.password != nil;
+            BOOL hasFragment = callback.fragment != nil;
+            BOOL endpointMatches = callback && !hasUserInfo && !hasFragment &&
+                schemeMatches && hostMatches && pathMatches && portMatches;
+            BOOL stateMatches = self.authenticationState.length && [query[@"state"] isEqual:self.authenticationState];
+            BOOL hasError = [seen containsObject:@"error"];
+            BOOL hasCode = [seen containsObject:@"code"];
+            // Provider strings are untrusted input. Only this fixed allowlist may
+            // appear in diagnostics or an alert; never expose error_description.
+            NSSet *knownErrors = [NSSet setWithObjects:@"access_denied", @"invalid_request", @"invalid_client",
+                @"unauthorized_client", @"unsupported_response_type", @"invalid_scope", @"server_error", @"temporarily_unavailable", nil];
+            NSString *providerError = hasError ? (query[@"error"] && [knownErrors containsObject:query[@"error"]] ? query[@"error"] : @"other") : @"none";
+            NSString *category = @"verified";
+            NSString *message = nil;
+            MusaicFMSpotifyAuthenticationError validationCode = 0;
+            if (!endpointMatches) {
+                category = @"unexpected_callback";
+                validationCode = MusaicFMSpotifyAuthenticationUnexpectedCallback;
+                message = @"Spotify returned an unexpected sign-in address (Auth 3). Please try again.";
+            } else if (duplicate) {
+                category = @"duplicate_parameter";
+                validationCode = MusaicFMSpotifyAuthenticationDuplicateParameter;
+                message = @"Spotify returned an ambiguous sign-in response (Auth 4). Please try again.";
+            } else if (!stateMatches) {
+                category = @"state_mismatch";
+                validationCode = MusaicFMSpotifyAuthenticationStateMismatch;
+                message = @"Spotify’s response did not match this sign-in attempt (Auth 5). Please start sign-in again.";
+            } else if (hasError && hasCode) {
+                category = @"contradictory_response";
+                validationCode = MusaicFMSpotifyAuthenticationContradictoryResponse;
+                message = @"Spotify returned conflicting sign-in results (Auth 6). Please try again.";
+            } else if (hasError) {
+                if ([providerError isEqual:@"access_denied"]) {
+                    category = @"access_denied";
+                    validationCode = MusaicFMSpotifyAuthenticationAccessDenied;
+                    message = @"Spotify sign-in was declined or cancelled (Auth 7). Try again and approve the requested access.";
+                } else {
+                    category = @"provider_error";
+                    validationCode = MusaicFMSpotifyAuthenticationProviderError;
+                    message = [providerError isEqual:@"other"]
+                        ? @"Spotify reported a sign-in error (Auth 8). Please try again."
+                        : [NSString stringWithFormat:@"Spotify reported a sign-in error: %@ (Auth 8). Please try again.", providerError];
+                }
+            } else if (![query[@"code"] length]) {
+                category = @"missing_code";
+                validationCode = MusaicFMSpotifyAuthenticationMissingCode;
+                message = @"Spotify’s sign-in response was missing its authorization code (Auth 9). Please try again.";
+            }
+            static os_log_t authenticationLog;
+            static dispatch_once_t onceToken;
+            dispatch_once(&onceToken, ^{ authenticationLog = os_log_create("com.obrhoff.MusaicFM", "Authentication"); });
+            os_log_with_type(authenticationLog, validationCode ? OS_LOG_TYPE_ERROR : OS_LOG_TYPE_INFO,
+                "Spotify callback category=%{public}@ validationCode=%{public}ld scheme=%{public}d host=%{public}d path=%{public}d pathIsRoot=%{public}d expectedPathEmpty=%{public}d port=%{public}d hasUserInfo=%{public}d hasFragment=%{public}d endpoint=%{public}d state=%{public}d duplicate=%{public}d parameters=%{public}lu hasCode=%{public}d hasError=%{public}d oauthError=%{public}@",
+                category, (long)validationCode, schemeMatches, hostMatches, pathMatches, pathIsRoot, expectedPathEmpty, portMatches, hasUserInfo,
+                hasFragment, endpointMatches, stateMatches, duplicate, (unsigned long)callback.queryItems.count, hasCode, hasError, providerError);
             self.authenticationState = nil;
-            if (!matches) {
+            if (validationCode) {
                 self.authenticationInProgress = NO;
                 [self updateView];
-                [self showError:[NSError errorWithDomain:@"com.obrhoff.MusaicFM.Auth" code:1
-                    userInfo:@{NSLocalizedDescriptionKey: @"Spotify sign-in was cancelled or its response could not be verified. Please sign in again."}]];
+                [self showError:[NSError errorWithDomain:@"com.obrhoff.MusaicFM.Auth" code:validationCode
+                    userInfo:@{NSLocalizedDescriptionKey: message}]];
                 return;
             }
             [self.manager performSpotifyToken:query[@"code"] codeVerifier:verifier completionHandler:^{
