@@ -1,0 +1,1 @@
+Apple Music artwork cache fixtures: 127 assertions, 0 failures

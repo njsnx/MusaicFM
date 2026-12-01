@@ -15,6 +15,12 @@ typedef NS_ENUM (NSUInteger, PreferencesMode) {
     PreferencesModeSpotifyReleases = 3,
     PreferencesModeSpotifyLikedSongs = 4,
     PreferencesModeSpotifyArtists = 5,
+    PreferencesModeAppleMusicLibrary = 6,
+    PreferencesModeAppleMusicFavouriteAlbums = 7,
+    PreferencesModeAppleMusicFavouriteSongs = 8,
+    PreferencesModeAppleMusicPlaylist = 9,
+    PreferencesModeAppleMusicRecentlyAdded = 10,
+    PreferencesModeAppleMusicRecentlyPlayed = 11,
 };
 
 FOUNDATION_EXPORT NSString *const MusaicFMPreferencesDidChangeNotification;
@@ -32,6 +38,10 @@ FOUNDATION_EXPORT NSString *const MusaicFMSpotifyCredentialsDidChangeNotificatio
 @property (nonatomic, readwrite, strong) NSString *lastfmUser;
 @property (nonatomic, readwrite, strong) NSString *lastfmTag;
 @property (nonatomic, copy) NSString *lastfmAPIKey;
+@property (nonatomic, copy) NSString *appleMusicPlaylistID;
+@property (nonatomic, copy) NSString *appleMusicPlaylistName;
+@property (nonatomic, copy) NSString *appleMusicLibraryID;
+@property (nonatomic) NSInteger appleMusicLimit;
 
 @property (nonatomic, readwrite, assign) NSInteger rows;
 @property (nonatomic, readwrite, assign) NSInteger delays;

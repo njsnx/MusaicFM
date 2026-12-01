@@ -7,6 +7,7 @@
 @interface NSObject (MusaicFMTestAPI)
 - (void)prepareLayout;
 - (void)fetchData;
+- (void)cancelArtworkRefresh;
 - (void)animate;
 - (void)refreshArtworkWithCompletion:(void (^)(NSArray *, NSError *))completion;
 - (void)configure:(id)item forUrl:(NSURL *)url andType:(NSInteger)type;
@@ -37,6 +38,7 @@ static id holdImageRequest(id object, SEL selector, NSURL *url, NSUInteger optio
 @property (nonatomic, copy) void (^done)(NSArray *);
 @property (nonatomic, copy) void (^failure)(NSError *);
 @property (nonatomic) BOOL createdOnMainThread;
+@property (nonatomic, copy) void (^progress)(NSUInteger, NSUInteger);
 @end
 @implementation HeldArtworkRequest
 @end
@@ -50,6 +52,7 @@ static id holdImageRequest(id object, SEL selector, NSURL *url, NSUInteger optio
 - (void)performSpotifyUserAlbums:(void (^)(NSArray *))done andFailure:(void (^)(NSError *))failure;
 - (void)performSpotifyReleases:(void (^)(NSArray *))done andFailure:(void (^)(NSError *))failure;
 - (void)performSpotifyLikedSongs:(void (^)(NSArray *))done andFailure:(void (^)(NSError *))failure;
+- (void)performAppleMusicLibraryWithProgress:(void (^)(NSUInteger, NSUInteger))progress completion:(void (^)(NSArray *))done andFailure:(void (^)(NSError *))failure;
 @end
 @implementation HeldArtworkManager
 - (instancetype)init { self = [super init]; if (self) self.requests = [NSMutableArray new]; return self; }
@@ -64,6 +67,10 @@ static id holdImageRequest(id object, SEL selector, NSURL *url, NSUInteger optio
 - (void)performSpotifyUserAlbums:(void (^)(NSArray *))done andFailure:(void (^)(NSError *))failure { [self performLastfmWeekly:done andFailure:failure]; }
 - (void)performSpotifyReleases:(void (^)(NSArray *))done andFailure:(void (^)(NSError *))failure { [self performLastfmWeekly:done andFailure:failure]; }
 - (void)performSpotifyLikedSongs:(void (^)(NSArray *))done andFailure:(void (^)(NSError *))failure { [self performLastfmWeekly:done andFailure:failure]; }
+- (void)performAppleMusicLibraryWithProgress:(void (^)(NSUInteger, NSUInteger))progress completion:(void (^)(NSArray *))done andFailure:(void (^)(NSError *))failure {
+    [self performLastfmWeekly:done andFailure:failure];
+    self.requests.lastObject.progress = progress;
+}
 @end
 static id noFixtureImages(id object, SEL selector) { return nil; }
 static BOOL notUsingFixtureImages(id object, SEL selector) { return NO; }
@@ -267,6 +274,93 @@ int main(int argc, const char *argv[]) {
               @"A background refresh request is marshalled to the main thread before touching provider/UI state");
         [view stopAnimation];
         check(backgroundCompletions == 1, @"Background-requested refresh cancellation is delivered once on the main thread");
+
+        // Music refresh progress must follow the current metadata generation;
+        // cancelling a scan must leave an already-rendered wall running.
+        [view startAnimation];
+        NSMutableArray<NSDictionary *> *musicEvents = [NSMutableArray new];
+        id musicObserver = [NSNotificationCenter.defaultCenter addObserverForName:@"com.obrhoff.MusaicFM.artworkRefreshProgress"
+            object:view queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+                [musicEvents addObject:note.userInfo.copy];
+                check(NSThread.isMainThread, @"Apple Music progress notifications are posted on the main thread");
+            }];
+        NSArray<NSNumber *> *musicModes = @[@6, @7, @8, @9, @10, @11];
+        for (NSNumber *mode in musicModes) {
+            preferences.mode = mode.unsignedIntegerValue;
+            [musicEvents removeAllObjects];
+            __block NSUInteger musicCompletions = 0;
+            [(id)view refreshArtworkWithCompletion:^(NSArray *items, NSError *error) {
+                if (!error && [items isEqualToArray:fixtureArtworks]) musicCompletions++;
+            }];
+            HeldArtworkRequest *music = provider.requests.lastObject;
+            check(music.progress != nil && musicEvents.count == 1 && ![musicEvents.lastObject[@"finished"] boolValue],
+                  [NSString stringWithFormat:@"Apple Music mode %@ dispatches a helper scan and posts initial progress", mode]);
+            music.progress(3, 9);
+            check([musicEvents.lastObject[@"completed"] unsignedIntegerValue] == 3 &&
+                  [musicEvents.lastObject[@"total"] unsignedIntegerValue] == 9,
+                  @"Apple Music progress carries completed and total counts");
+            music.done(fixtureArtworks);
+            check(musicCompletions == 1 && [musicEvents.lastObject[@"finished"] boolValue] &&
+                  ![musicEvents.lastObject[@"cancelled"] boolValue],
+                  @"A successful Music scan completes once and posts terminal progress");
+        }
+        preferences.mode = PreferencesModeAppleMusicLibrary;
+        [(id)view refreshArtworkWithCompletion:nil];
+        provider.requests.lastObject.failure(providerError);
+        check([musicEvents.lastObject[@"finished"] boolValue] && musicEvents.lastObject[@"error"] == providerError &&
+              ![musicEvents.lastObject[@"cancelled"] boolValue],
+              @"Automatic Music refresh exposes its terminal error to Settings status observers");
+        __block NSUInteger scanCancellations = 0;
+        [(id)view refreshArtworkWithCompletion:^(NSArray *items, NSError *error) {
+            if (error.code == NSURLErrorCancelled) scanCancellations++;
+        }];
+        HeldArtworkRequest *cancelledMusic = provider.requests.lastObject;
+        NSTimer *wallTimer = [view valueForKey:@"timer"];
+        NSArray *wallAssignments = [[view valueForKey:@"currentItems"] copy];
+        NSUInteger imageGenerationBeforeCancel = [[view valueForKey:@"imageGeneration"] unsignedIntegerValue];
+        NSUInteger managerCancelsBefore = provider.cancellations;
+        [(id)view cancelArtworkRefresh];
+        check(scanCancellations == 1 && provider.cancellations == managerCancelsBefore + 1,
+              @"Cancel Music scan cancels metadata and completes its caller exactly once");
+        check([view valueForKey:@"timer"] == wallTimer && wallTimer.valid &&
+              [[view valueForKey:@"renderingActive"] boolValue] &&
+              [wallAssignments isEqualToArray:[view valueForKey:@"currentItems"]] &&
+              [[view valueForKey:@"imageGeneration"] unsignedIntegerValue] == imageGenerationBeforeCancel,
+              @"Cancel Music scan preserves the wall, animation timer, and image operations");
+        check([musicEvents.lastObject[@"finished"] boolValue] && [musicEvents.lastObject[@"cancelled"] boolValue],
+              @"Cancel Music scan posts a terminal cancellation event");
+        NSUInteger eventsAfterCancel = musicEvents.count;
+        cancelledMusic.progress(9, 9);
+        cancelledMusic.done(@[]);
+        check(musicEvents.count == eventsAfterCancel && scanCancellations == 1 &&
+              [wallAssignments isEqualToArray:[view valueForKey:@"currentItems"]],
+              @"Late Music progress and completion cannot change a cancelled wall or finish twice");
+
+        // A cancelled caller can synchronously request a replacement. The old
+        // terminal event must not hide that replacement's progress.
+        __block NSUInteger replacementCompletions = 0;
+        [(id)view refreshArtworkWithCompletion:^(NSArray *items, NSError *error) {
+            if (error.code != NSURLErrorCancelled) return;
+            [(id)view refreshArtworkWithCompletion:^(NSArray *replacement, NSError *replacementError) {
+                if (!replacementError) replacementCompletions++;
+            }];
+        }];
+        HeldArtworkRequest *replacedMusic = provider.requests.lastObject;
+        [(id)view cancelArtworkRefresh];
+        HeldArtworkRequest *replacementMusic = provider.requests.lastObject;
+        check(replacementMusic != replacedMusic && ![musicEvents.lastObject[@"finished"] boolValue] &&
+              ![musicEvents.lastObject[@"cancelled"] boolValue],
+              @"A reentrant replacement keeps its progress visible after cancellation of the prior scan");
+        NSUInteger replacementEventCount = musicEvents.count;
+        replacedMusic.progress(8, 9);
+        replacedMusic.failure(providerError);
+        check(musicEvents.count == replacementEventCount && replacementCompletions == 0,
+              @"An obsolete Music scan cannot finish or hide replacement progress");
+        replacementMusic.done(fixtureArtworks);
+        check(replacementCompletions == 1 && [musicEvents.lastObject[@"finished"] boolValue],
+              @"The replacement Music scan still finishes normally");
+        [NSNotificationCenter.defaultCenter removeObserver:musicObserver];
+
         // All system-host sources are read-only snapshot consumers, including Last.fm.
         // Disable the debug image input and remove the key to prove no provider/key is needed.
         [view startAnimation];
@@ -279,9 +373,11 @@ int main(int argc, const char *argv[]) {
         NSString *previousFixtureEnvironment = fixtureEnvironment ? [NSString stringWithUTF8String:fixtureEnvironment] : nil;
         unsetenv("MUSAICFM_FIXTURE_IMAGES");
         NSUInteger providerRequestsBeforeSnapshots = provider.requests.count;
-        NSArray<NSString *> *modeNames = @[@"Last.fm user albums", @"Last.fm tag albums", @"Spotify saved albums", @"Spotify new releases", @"Spotify liked-song albums"];
+        NSArray<NSString *> *modeNames = @[@"Last.fm user albums", @"Last.fm tag albums", @"Spotify saved albums", @"Spotify new releases", @"Spotify liked-song albums",
+            @"Apple Music library", @"Apple Music favourite albums", @"Apple Music favourite songs", @"Apple Music playlist", @"Apple Music recently added", @"Apple Music recently played"];
+        NSArray<NSNumber *> *modeValues = @[@0, @1, @2, @3, @4, @6, @7, @8, @9, @10, @11];
         for (NSUInteger mode = 0; mode < modeNames.count; mode++) {
-            preferences.mode = (PreferencesMode)mode;
+            preferences.mode = modeValues[mode].unsignedIntegerValue;
             __block NSUInteger snapshotCompletions = 0;
             __block BOOL snapshotMatches = NO;
             [(id)view refreshArtworkWithCompletion:^(NSArray *items, NSError *error) {
@@ -292,7 +388,7 @@ int main(int argc, const char *argv[]) {
                   [NSString stringWithFormat:@"System-host %@ renders its saved snapshot without provider access", modeNames[mode]]);
         }
         check(provider.requests.count == providerRequestsBeforeSnapshots,
-              @"All five host source modes issue zero provider requests and require no Last.fm key");
+              @"All eleven host source modes issue zero provider requests and require no Last.fm key or Music library access");
         if (previousFixtureEnvironment) setenv("MUSAICFM_FIXTURE_IMAGES", previousFixtureEnvironment.fileSystemRepresentation, 1);
         [preferences setValue:@NO forKey:@"usesSharedSnapshot"];
         preferences.artworks = previousArtworks;

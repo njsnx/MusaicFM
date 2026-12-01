@@ -1,0 +1,40 @@
+PASS Apple Music provider exposes interceptable helper APIs before any controller or Music request is created
+PASS All six Apple Music modes preserve their numeric identities through validation
+PASS All six Apple Music modes and selection fields survive secure archive round trips
+PASS All six Apple Music modes survive the nonsecret helper-to-host snapshot round trip
+PASS Apple Music modes have distinct cache provenance identifiers
+PASS Reserved legacy mode 5 falls back safely instead of becoming Apple Music
+PASS Changing a playlist changes cached-artwork provenance
+PASS Apple Music artwork limits are bounded to 1–5000
+PASS Stored recent-played Apple Music selection is saved in isolated settings before native UI loading
+PASS Synthetic fixture images enter the real private content-addressed artwork cache
+PASS Native preferences load a stored Apple Music mode without legacy radio-array indexing
+PASS Stored recent-played selection maps to the Apple Music radio and source popup
+PASS Apple Music source popup maps exactly to modes 6–11 with no reserved mode 5
+PASS Apple Music controls fit inside the expanded native preferences window
+PASS Apple Music controls and Save remain inside the minimum supported window size
+PASS Opening a stored Apple Music source starts an intercepted helper-only artwork scan
+PASS Scan progress updates the native progress indicator and status text
+PASS An active scan disables Save, enables Cancel, and keeps source changes available
+PASS Cancel stops an active artwork scan and clears the native scanning state
+PASS Late completion from a cancelled Music scan cannot publish a snapshot
+PASS Refresh Library starts a new intercepted scan after cancellation
+PASS Successful Music scan publishes private artwork with matching source provenance
+PASS Successful scan clears busy state and restores Save Settings
+PASS Completing playlist discovery does not trigger a redundant artwork scan
+PASS Source selection during an active artwork scan survives its synchronous cancellation redraw
+PASS Album-limit selection during an active artwork scan survives its synchronous cancellation redraw
+PASS Changing the album limit updates settings and starts one replacement scan
+PASS Playlist source enables the playlist selector and selects mode 9
+PASS Playlist discovery retains persistent identifiers alongside display names
+PASS Changing a playlist updates its persistent ID and remembered display name
+PASS Music permission failure restores editable native UI without closing the window
+PASS A denied Music scan retains actionable Automation permission guidance
+PASS Failed changed-playlist scan preserves the last successful artwork snapshot
+PASS Changing source cancels pending playlist discovery and rejects its late completion without an extra scan
+PASS Saving a known current Apple Music cache closes without starting another Music scan
+PASS Saved host snapshot contains the selected playlist/library and private artwork metadata
+PASS Closing preferences cancels Music work and rejects late snapshot writes
+
+Apple Music native UI assertions: 37; failures: 0
+Uses the real native controller, preferences archive/snapshot, and private artwork store with synthetic images. Every Music provider operation is intercepted; no Music Apple Events, live library, personal settings, or Keychain are used.

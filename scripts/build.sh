@@ -21,7 +21,11 @@ mkdir "$package"
 for product in MusaicFM.saver MusaicFMPreferences.app; do
   target="$package/$product"
   ditto --noextattr --norsrc "build/DerivedData/Build/Products/$configuration/$product" "$target"
-  codesign --force --sign "${MUSAICFM_SIGN_IDENTITY:--}" "$target"
+  if [[ "$product" == MusaicFMPreferences.app ]]; then
+    codesign --force --options runtime --entitlements MusaicFMPreferences/MusaicFMPreferences.entitlements --sign "${MUSAICFM_SIGN_IDENTITY:--}" "$target"
+  else
+    codesign --force --sign "${MUSAICFM_SIGN_IDENTITY:--}" "$target"
+  fi
   codesign --verify --strict "$target"
 done
 ditto -c -k --keepParent --norsrc "$package" build/MusaicFM-macOS27.zip

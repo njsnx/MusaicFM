@@ -11,6 +11,7 @@
 #import "Constants.h"
 #import "Preferences.h"
 #import "Factory.h"
+#import "Artwork.h"
 #import <math.h>
 
 static NSString *const ProviderErrorDomain = @"com.obrhoff.MusaicFM.Provider";
@@ -34,6 +35,17 @@ typedef NS_ENUM(NSUInteger, SpotifyCollection) {
     SpotifyCollectionTracks
 };
 
+// Keep the helper-only reader out of the saver link graph. The Settings target
+// supplies this class; neither Music nor its automation permissions are needed
+// merely to display a saved local artwork snapshot in the system host.
+@protocol MusaicFMAppleMusicLibrary <NSObject>
+- (instancetype)initWithPreferences:(Preferences *)preferences;
+@property (nonatomic, readonly, copy) NSString *libraryIdentifier;
+- (void)fetchArtworkWithProgress:(void (^)(NSUInteger completed, NSUInteger total))progress
+                     completion:(void (^)(NSArray<Artwork *> *artworks, NSError *error))completion;
+- (void)cancel;
+@end
+
 @interface Manager ()
 @property (nonatomic, strong) NSURLSession *session;
 @property (nonatomic, strong) Preferences *preferences;
@@ -42,6 +54,8 @@ typedef NS_ENUM(NSUInteger, SpotifyCollection) {
 @property (nonatomic) NSUInteger generation;
 @property (nonatomic) BOOL refreshing;
 @property (nonatomic) BOOL ownsSession;
+@property (nonatomic, strong) id<MusaicFMAppleMusicLibrary> appleMusicLibrary;
+@property (nonatomic) NSUInteger musicGeneration;
 @end
 
 @implementation Manager
@@ -73,6 +87,7 @@ typedef NS_ENUM(NSUInteger, SpotifyCollection) {
 
 - (void)dealloc
 {
+    [_appleMusicLibrary cancel];
     if (_ownsSession)
         [_session invalidateAndCancel];
 }
@@ -80,6 +95,10 @@ typedef NS_ENUM(NSUInteger, SpotifyCollection) {
 - (void)cancelAllRequests
 {
     self.generation += 1;
+    self.musicGeneration += 1;
+    id<MusaicFMAppleMusicLibrary> library = self.appleMusicLibrary;
+    self.appleMusicLibrary = nil;
+    [library cancel];
     for (NSURLSessionDataTask *task in self.activeTasks.copy)
         [task cancel];
     [self.activeTasks removeAllObjects];
@@ -105,9 +124,97 @@ typedef NS_ENUM(NSUInteger, SpotifyCollection) {
 - (NSDictionary *)sourceIdentity
 {
     return @{@"mode": @(self.preferences.mode),
+             @"selectedSource": self.preferences.selectedSourceIdentifier ?: @"",
              @"lastfmUser": [self.preferences.lastfmUser copy] ?: @"",
              @"lastfmTag": [self.preferences.lastfmTag copy] ?: @"",
              @"lastfmWeekly": @(self.preferences.lastfmWeekly)};
+}
+
++ (Class)appleMusicLibraryClass
+{
+    return NSClassFromString(@"AppleMusicLibrary");
+}
+
+- (void)performAppleMusicLibraryWithProgress:(void (^)(NSUInteger, NSUInteger))progress
+                                 completion:(void (^)(NSArray *))completion
+                                 andFailure:(void (^)(NSError *))failure
+{
+    if (!NSThread.isMainThread) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            Manager *self = weakSelf;
+            if (self) [self performAppleMusicLibraryWithProgress:progress completion:completion andFailure:failure];
+            else if (failure) failure([NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorCancelled userInfo:nil]);
+        });
+        return;
+    }
+    if (Preferences.isScreenSaverHost || self.preferences.usesSharedSnapshot) {
+        if (failure) failure(ProviderError(4, @"Open MusaicFM Settings to refresh Apple Music artwork. The screensaver only reads saved artwork."));
+        return;
+    }
+    if (self.preferences.mode < PreferencesModeAppleMusicLibrary || self.preferences.mode > PreferencesModeAppleMusicRecentlyPlayed) {
+        if (failure) failure(ProviderError(4, @"Choose an Apple Music source before refreshing your library."));
+        return;
+    }
+    NSUInteger operation = ++self.musicGeneration;
+    id<MusaicFMAppleMusicLibrary> previous = self.appleMusicLibrary;
+    self.appleMusicLibrary = nil;
+    [previous cancel];
+    // A synchronous cancellation callback may initiate a newer scan.
+    if (self.musicGeneration != operation) return;
+    Class libraryClass = [self.class appleMusicLibraryClass];
+    id<MusaicFMAppleMusicLibrary> library = [libraryClass instancesRespondToSelector:@selector(initWithPreferences:)] ?
+        [[libraryClass alloc] initWithPreferences:self.preferences] : nil;
+    if (!library || ![library respondsToSelector:@selector(fetchArtworkWithProgress:completion:)] ||
+        ![library respondsToSelector:@selector(cancel)] || ![library respondsToSelector:@selector(libraryIdentifier)]) {
+        if (failure) failure(ProviderError(4, @"Apple Music artwork refresh is available in the MusaicFM Settings app. Open the companion app and try again."));
+        return;
+    }
+    self.appleMusicLibrary = library;
+    NSDictionary *source = self.sourceIdentity;
+    NSUInteger generation = self.generation;
+    __weak typeof(self) weakSelf = self;
+    __weak id<MusaicFMAppleMusicLibrary> weakLibrary = library;
+    [library fetchArtworkWithProgress:^(NSUInteger completed, NSUInteger total) {
+        dispatch_block_t deliver = ^{
+            Manager *self = weakSelf;
+            id<MusaicFMAppleMusicLibrary> provider = weakLibrary;
+            if (!self || !provider || self.generation != generation || self.musicGeneration != operation ||
+                self.appleMusicLibrary != provider || ![source isEqual:self.sourceIdentity]) return;
+            if (progress) progress(completed, total);
+        };
+        if (NSThread.isMainThread) deliver(); else dispatch_async(dispatch_get_main_queue(), deliver);
+    } completion:^(NSArray<Artwork *> *artworks, NSError *error) {
+        dispatch_block_t deliver = ^{
+            Manager *self = weakSelf;
+            id<MusaicFMAppleMusicLibrary> provider = weakLibrary;
+            if (!self || !provider || self.generation != generation || self.musicGeneration != operation ||
+                self.appleMusicLibrary != provider || ![source isEqual:self.sourceIdentity]) return;
+            self.appleMusicLibrary = nil; // Reject duplicate/late provider callbacks.
+            if (error) { if (failure) failure(error); return; }
+            BOOL valid = [artworks isKindOfClass:NSArray.class] && artworks.count <= 5000;
+            if (valid) for (id artwork in artworks) {
+                if (![artwork isKindOfClass:Artwork.class]) { valid = NO; break; }
+                NSURL *url = [artwork artworkUrl];
+                if (![url isKindOfClass:NSURL.class] || !url.isFileURL || !url.path.length) { valid = NO; break; }
+            }
+            NSString *identifier = provider.libraryIdentifier;
+            if (!valid || !NonemptyString(identifier)) {
+                if (failure) failure(ProviderError(1, @"Apple Music returned an invalid artwork snapshot. Your previous artwork is preserved."));
+                return;
+            }
+            NSString *previousIdentifier = self.preferences.appleMusicLibraryID;
+            // The discovered library can differ from the last saved library. Apply
+            // it only after guarding the user's requested selection, then assign
+            // provenance through the normal atomic snapshot persistence path.
+            self.preferences.appleMusicLibraryID = identifier;
+            [self storeArtworks:artworks completion:completion failure:^(NSError *persistenceError) {
+                self.preferences.appleMusicLibraryID = previousIdentifier;
+                if (failure) failure(persistenceError);
+            }];
+        };
+        if (NSThread.isMainThread) deliver(); else dispatch_async(dispatch_get_main_queue(), deliver);
+    }];
 }
 
 - (NSURLRequest *)requestForCollection:(SpotifyCollection)collection offset:(NSUInteger)offset

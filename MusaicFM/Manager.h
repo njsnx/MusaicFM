@@ -24,6 +24,12 @@ typedef NS_ENUM (NSUInteger, Weekly) {
 - (instancetype)initWithSession:(NSURLSession *)session preferences:(Preferences *)preferences;
 - (void)cancelAllRequests;
 
+// The companion app supplies the library reader; saver hosts consume only the
+// saved artwork snapshot. Progress and completion are delivered on the main queue.
+- (void)performAppleMusicLibraryWithProgress:(void (^)(NSUInteger completed, NSUInteger total))progress
+                                 completion:(void (^)(NSArray *items))completion
+                                 andFailure:(void (^)(NSError *error))failure;
+
 - (void)performSpotifyUserAlbums:(void (^)(NSArray *items)) completion andFailure:(void (^)(NSError *error))failure;
 - (void)performSpotifyReleases:(void (^)(NSArray *items)) completion andFailure:(void (^)(NSError *error))failure;
 - (void)performSpotifyLikedSongs:(void (^)(NSArray *items)) completion andFailure:(void (^)(NSError *error))failure;

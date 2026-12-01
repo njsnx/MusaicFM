@@ -9,6 +9,7 @@
 #import "AppDelegate.h"
 #import "PreferencesViewController.h"
 #import "Preferences.h"
+#import "AppleMusicLibrary.h"
 #import <pwd.h>
 #import <unistd.h>
 
@@ -16,6 +17,7 @@
 
 @property (weak) IBOutlet NSWindow *window;
 @property (nonatomic, readwrite, strong) PreferencesViewController *preferences;
+@property (nonatomic, strong) AppleMusicLibrary *musicProbe;
 
 
 @end
@@ -28,7 +30,7 @@
     [self.preferences loadWindow];
 
     NSWindow *window = self.preferences.window;
-    window.styleMask = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable;
+    window.styleMask = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable;
     window.title = @"MusaicFM Preferences";
     [window center];
     [window makeKeyAndOrderFront:nil];
@@ -41,6 +43,27 @@
     import.target = self;
     NSMenuItem *preferences = [NSApp.mainMenu.itemArray.firstObject.submenu itemWithTitle:@"Preferences…"];
     preferences.target = self; preferences.action = @selector(showPreferences:);
+#if DEBUG
+    NSString *probeOutput = NSProcessInfo.processInfo.environment[@"MUSAICFM_APPLE_MUSIC_PROBE_OUTPUT"] ?:
+        [NSBundle.mainBundle objectForInfoDictionaryKey:@"MusaicFMDebugMusicProbeOutput"];
+    if (probeOutput.isAbsolutePath) {
+        Preferences *probeSettings = [Preferences new];
+        probeSettings.mode = PreferencesModeAppleMusicLibrary;
+        self.musicProbe = [[AppleMusicLibrary alloc] initWithPreferences:probeSettings];
+        [self.musicProbe probeLibraryWithCompletion:^(NSDictionary *counts, NSError *error) {
+            NSMutableDictionary *report = [counts mutableCopy] ?: [NSMutableDictionary new];
+            report[@"succeeded"] = @(!error);
+            if (error) {
+                report[@"errorDomain"] = error.domain; report[@"errorCode"] = @(error.code);
+                report[@"errorMessage"] = error.localizedDescription;
+                if (error.userInfo[@"stage"]) report[@"stage"] = error.userInfo[@"stage"];
+                if (error.userInfo[@"diagnostics"]) report[@"diagnostics"] = error.userInfo[@"diagnostics"];
+            }
+            NSData *data = [NSJSONSerialization dataWithJSONObject:report options:NSJSONWritingPrettyPrinted error:nil];
+            [data writeToFile:probeOutput options:NSDataWritingAtomic error:nil];
+        }];
+    }
+#endif
     
 }
 

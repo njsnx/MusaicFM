@@ -26,7 +26,8 @@ static const NSUInteger MaximumSnapshotBytes = 8 * 1024 * 1024;
 
 + (NSString *)testDirectory {
 #if DEBUG
-    NSString *path = NSProcessInfo.processInfo.environment[@"MUSAICFM_SETTINGS_ROOT"];
+    NSString *path = NSProcessInfo.processInfo.environment[@"MUSAICFM_SETTINGS_ROOT"] ?:
+        [[NSBundle bundleForClass:self] objectForInfoDictionaryKey:@"MusaicFMDebugSettingsRoot"];
     if (path.isAbsolutePath) return path;
 #endif
     return nil;
@@ -143,6 +144,8 @@ static const NSUInteger MaximumSnapshotBytes = 8 * 1024 * 1024;
         _rows = 4; _delays = 5;
         _lastfmUser = @"obrhoff"; _lastfmTag = @"HipHop";
         _artworks = @[];
+        _appleMusicPlaylistID = @""; _appleMusicPlaylistName = @""; _appleMusicLibraryID = @"";
+        _appleMusicLimit = 5000;
     }
     return self;
 }
@@ -157,6 +160,10 @@ static const NSUInteger MaximumSnapshotBytes = 8 * 1024 * 1024;
         _lastfmWeekly = [decoder decodeIntegerForKey:@"lastfmWeekly"];
         _artworks = [decoder decodeObjectOfClasses:[NSSet setWithObjects:NSArray.class, Artwork.class, NSString.class, NSURL.class, nil] forKey:@"artworks"] ?: @[];
         if ([decoder containsValueForKey:@"artworkSourceIdentifier"]) _artworkSourceIdentifier = [decoder decodeObjectOfClass:NSString.class forKey:@"artworkSourceIdentifier"];
+        if ([decoder containsValueForKey:@"appleMusicPlaylistID"]) _appleMusicPlaylistID = [decoder decodeObjectOfClass:NSString.class forKey:@"appleMusicPlaylistID"] ?: @"";
+        if ([decoder containsValueForKey:@"appleMusicPlaylistName"]) _appleMusicPlaylistName = [decoder decodeObjectOfClass:NSString.class forKey:@"appleMusicPlaylistName"] ?: @"";
+        if ([decoder containsValueForKey:@"appleMusicLibraryID"]) _appleMusicLibraryID = [decoder decodeObjectOfClass:NSString.class forKey:@"appleMusicLibraryID"] ?: @"";
+        if ([decoder containsValueForKey:@"appleMusicLimit"]) _appleMusicLimit = [decoder decodeIntegerForKey:@"appleMusicLimit"];
         // Legacy values are read only to migrate them into the helper's Keychain.
         if ([decoder containsValueForKey:@"spotifyToken"]) _spotifyToken = [decoder decodeObjectOfClass:NSString.class forKey:@"spotifyToken"];
         if ([decoder containsValueForKey:@"spotifyRefresh"]) _spotifyRefresh = [decoder decodeObjectOfClass:NSString.class forKey:@"spotifyRefresh"];
@@ -172,6 +179,10 @@ static const NSUInteger MaximumSnapshotBytes = 8 * 1024 * 1024;
     [encoder encodeObject:self.lastfmTag forKey:@"lastfmTag"];
     [encoder encodeObject:self.artworks forKey:@"artworks"];
     [encoder encodeObject:self.artworkSourceIdentifier forKey:@"artworkSourceIdentifier"];
+    [encoder encodeObject:self.appleMusicPlaylistID forKey:@"appleMusicPlaylistID"];
+    [encoder encodeObject:self.appleMusicPlaylistName forKey:@"appleMusicPlaylistName"];
+    [encoder encodeObject:self.appleMusicLibraryID forKey:@"appleMusicLibraryID"];
+    [encoder encodeInteger:self.appleMusicLimit forKey:@"appleMusicLimit"];
     [encoder encodeInteger:self.rows forKey:@"rows"];
     [encoder encodeInteger:self.delays forKey:@"delays"];
     [encoder encodeInteger:self.mode forKey:@"mode"];
@@ -183,7 +194,11 @@ static const NSUInteger MaximumSnapshotBytes = 8 * 1024 * 1024;
 - (void)validate {
     self.rows = MIN(8, MAX(2, self.rows));
     self.delays = MIN(6, MAX(1, self.delays));
-    if (self.mode > PreferencesModeSpotifyLikedSongs) self.mode = PreferencesModeLastFmUser;
+    if (self.mode > PreferencesModeAppleMusicRecentlyPlayed || self.mode == PreferencesModeSpotifyArtists) self.mode = PreferencesModeLastFmUser;
+    self.appleMusicLimit = MIN(5000, MAX(1, self.appleMusicLimit));
+    if (![self.appleMusicPlaylistID isKindOfClass:NSString.class] || self.appleMusicPlaylistID.length > 255) self.appleMusicPlaylistID = @"";
+    if (![self.appleMusicPlaylistName isKindOfClass:NSString.class] || self.appleMusicPlaylistName.length > 1024) self.appleMusicPlaylistName = @"";
+    if (![self.appleMusicLibraryID isKindOfClass:NSString.class] || self.appleMusicLibraryID.length > 256) self.appleMusicLibraryID = @"";
     self.lastfmWeekly = MIN(5, MAX(0, self.lastfmWeekly));
     if (![self.lastfmUser isKindOfClass:NSString.class]) self.lastfmUser = @"obrhoff";
     if (![self.lastfmTag isKindOfClass:NSString.class]) self.lastfmTag = @"HipHop";
@@ -214,12 +229,17 @@ static const NSUInteger MaximumSnapshotBytes = 8 * 1024 * 1024;
              @"rows": @(self.rows), @"delays": @(self.delays), @"mode": @(self.mode),
              @"lastfmWeekly": @(self.lastfmWeekly), @"lastfmUser": self.lastfmUser,
              @"lastfmTag": self.lastfmTag, @"artworks": artwork,
-             @"artworkSource": self.artworkSourceIdentifier ?: @""};
+             @"artworkSource": self.artworkSourceIdentifier ?: @"",
+             @"appleMusicPlaylistID": self.appleMusicPlaylistID, @"appleMusicLibraryID": self.appleMusicLibraryID,
+             @"appleMusicLimit": @(self.appleMusicLimit)};
 }
 
 - (NSString *)selectedSourceIdentifier {
     if (self.mode == PreferencesModeLastFmUser) return [NSString stringWithFormat:@"lastfm:user:%@:%ld", self.lastfmUser, (long)self.lastfmWeekly];
     if (self.mode == PreferencesModeTag) return [NSString stringWithFormat:@"lastfm:tag:%@", self.lastfmTag];
+    if (self.mode >= PreferencesModeAppleMusicLibrary && self.mode <= PreferencesModeAppleMusicRecentlyPlayed)
+        return [NSString stringWithFormat:@"applemusic:v1:%lu:%@:%@:%ld", (unsigned long)self.mode,
+            self.appleMusicLibraryID ?: @"", self.mode == PreferencesModeAppleMusicPlaylist ? self.appleMusicPlaylistID ?: @"" : @"", (long)self.appleMusicLimit];
     return [NSString stringWithFormat:@"spotify:%lu", (unsigned long)self.mode];
 }
 
@@ -246,6 +266,10 @@ static const NSUInteger MaximumSnapshotBytes = 8 * 1024 * 1024;
     self.mode = [dict[@"mode"] unsignedIntegerValue]; self.lastfmWeekly = [dict[@"lastfmWeekly"] integerValue];
     self.lastfmUser = dict[@"lastfmUser"]; self.lastfmTag = dict[@"lastfmTag"]; self.artworks = artworks;
     self.artworkSourceIdentifier = [dict[@"artworkSource"] isKindOfClass:NSString.class] ? dict[@"artworkSource"] : nil;
+    self.appleMusicPlaylistID = [dict[@"appleMusicPlaylistID"] isKindOfClass:NSString.class] ? dict[@"appleMusicPlaylistID"] : @"";
+    self.appleMusicLibraryID = [dict[@"appleMusicLibraryID"] isKindOfClass:NSString.class] ? dict[@"appleMusicLibraryID"] : @"";
+    self.appleMusicPlaylistName = @"";
+    self.appleMusicLimit = [dict[@"appleMusicLimit"] isKindOfClass:NSNumber.class] ? [dict[@"appleMusicLimit"] integerValue] : 5000;
     self.spotifyToken = nil; self.spotifyRefresh = nil; self.spotifyCode = nil;
     self.lastfmAPIKey = nil;
     self.usesSharedSnapshot = YES;
@@ -322,7 +346,7 @@ static const NSUInteger MaximumSnapshotBytes = 8 * 1024 * 1024;
 }
 
 - (void)copySettings:(Preferences *)settings {
-    for (NSString *key in @[@"rows", @"delays", @"mode", @"lastfmWeekly", @"lastfmUser", @"lastfmTag", @"artworks", @"artworkSourceIdentifier", @"spotifyToken", @"spotifyRefresh", @"spotifyCode", @"spotifyUsesPKCE"]) [self setValue:[settings valueForKey:key] forKey:key];
+    for (NSString *key in @[@"rows", @"delays", @"mode", @"lastfmWeekly", @"lastfmUser", @"lastfmTag", @"artworks", @"artworkSourceIdentifier", @"appleMusicPlaylistID", @"appleMusicPlaylistName", @"appleMusicLibraryID", @"appleMusicLimit", @"spotifyToken", @"spotifyRefresh", @"spotifyCode", @"spotifyUsesPKCE"]) [self setValue:[settings valueForKey:key] forKey:key];
 }
 
 - (void)reload {
@@ -461,10 +485,13 @@ static const NSUInteger MaximumSnapshotBytes = 8 * 1024 * 1024;
 }
 
 - (void)clear {
-    self.artworks = @[];
-    self.artworkSourceIdentifier = nil;
+    BOOL spotifyMode = self.mode >= PreferencesModeSpotifyUser && self.mode <= PreferencesModeSpotifyLikedSongs;
+    if (spotifyMode || [self.artworkSourceIdentifier hasPrefix:@"spotify:"]) {
+        self.artworks = @[];
+        self.artworkSourceIdentifier = nil;
+    }
     [self clearSpotifyCredentials];
-    if (self.mode >= PreferencesModeSpotifyUser) self.mode = PreferencesModeLastFmUser;
+    if (spotifyMode) self.mode = PreferencesModeLastFmUser;
 }
 
 + (Preferences *)preferences {
