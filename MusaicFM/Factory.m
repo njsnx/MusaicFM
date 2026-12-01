@@ -13,9 +13,19 @@
 
 + (NSURLRequest*)lastFmRequest:(NSArray*)queryItems
 {
-    NSMutableArray* items = queryItems ? queryItems.mutableCopy : [NSMutableArray new];
+    return [self lastFmRequest:queryItems apiKey:nil];
+}
 
-    [items addObjectsFromArray:@[ [NSURLQueryItem queryItemWithName:@"api_key" value:lastFmId],
++ (NSURLRequest*)lastFmRequest:(NSArray*)queryItems apiKey:(NSString*)apiKey
+{
+    NSMutableArray* items = [NSMutableArray new];
+    for (NSURLQueryItem *item in queryItems) {
+        if (![item.name isEqual:@"api_key"] && ![item.name isEqual:@"format"])
+            [items addObject:item];
+    }
+    NSString *key = [apiKey isKindOfClass:NSString.class] && apiKey.length ? apiKey : lastFmId;
+
+    [items addObjectsFromArray:@[ [NSURLQueryItem queryItemWithName:@"api_key" value:key],
         [NSURLQueryItem queryItemWithName:@"format"
                                     value:@"json"] ]];
 
@@ -89,6 +99,19 @@
         [NSURLQueryItem queryItemWithName:@"redirect_uri"
                                     value:spotifyRedirectUrl] ];
 
+    return components;
+}
+
++ (NSURLComponents*)spotifyAuthenticationWithChallenge:(NSString*)challenge state:(NSString*)state
+{
+    NSURLComponents* components = [self spotifyAuthentification];
+    NSMutableArray* items = components.queryItems.mutableCopy;
+    [items addObjectsFromArray:@[
+        [NSURLQueryItem queryItemWithName:@"code_challenge_method" value:@"S256"],
+        [NSURLQueryItem queryItemWithName:@"code_challenge" value:challenge],
+        [NSURLQueryItem queryItemWithName:@"state" value:state]
+    ]];
+    components.queryItems = items;
     return components;
 }
 

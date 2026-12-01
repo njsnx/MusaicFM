@@ -1,0 +1,6 @@
+unchanged_bounds_layout_calls=10
+collection_reload_calls=10
+artwork_assignment_changes=10
+provider_requests=disabled
+image_requests=disabled
+settings_storage=fixture_only

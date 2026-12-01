@@ -1,0 +1,100 @@
+# Artwork archive round trip
+original album: Fixture Album
+decoded album: <nil>
+artist preserved: yes
+artwork URL preserved: yes
+
+# Artwork equality and NSSet duplicate filtering
+distinct objects: yes
+isEqual: yes
+hashes equal: no
+NSSet count: 1
+Parser count for two identical album dictionaries: 2
+NSSet count for 100 unique entries plus equal pair (expected 101): 102
+
+# Spotify nearest-300px image selection
+permutations tested: 120
+wrong nearest-image choices: 0
+selected 300.jpg: 120 times
+
+These checks exercise unchanged Artwork.m and Parser.m. No network or defaults access.
+# Artwork archive round trip
+original album: Fixture Album
+decoded album: <nil>
+artist preserved: yes
+artwork URL preserved: yes
+
+# Artwork equality and NSSet duplicate filtering
+distinct objects: yes
+isEqual: yes
+hashes equal: no
+NSSet count: 1
+Parser count for two identical album dictionaries: 2
+NSSet count for 100 unique entries plus equal pair (expected 101): 102
+
+# Spotify nearest-300px image selection
+permutations tested: 120
+wrong nearest-image choices: 0
+selected 300.jpg: 120 times
+
+These checks exercise unchanged Artwork.m and Parser.m. No network or defaults access.
+# Artwork archive round trip
+original album: Fixture Album
+decoded album: <nil>
+artist preserved: yes
+artwork URL preserved: yes
+
+# Artwork equality and NSSet duplicate filtering
+distinct objects: yes
+isEqual: yes
+hashes equal: no
+NSSet count: 1
+Parser count for two identical album dictionaries: 2
+NSSet count for 100 unique entries plus equal pair (expected 101): 102
+
+# Spotify nearest-300px image selection
+permutations tested: 120
+wrong nearest-image choices: 0
+selected 300.jpg: 120 times
+
+These checks exercise unchanged Artwork.m and Parser.m. No network or defaults access.
+# Artwork archive round trip
+original album: Fixture Album
+decoded album: <nil>
+artist preserved: yes
+artwork URL preserved: yes
+
+# Artwork equality and NSSet duplicate filtering
+distinct objects: yes
+isEqual: yes
+hashes equal: no
+NSSet count: 1
+Parser count for two identical album dictionaries: 2
+NSSet count for 100 unique entries plus equal pair (expected 101): 102
+
+# Spotify nearest-300px image selection
+permutations tested: 120
+wrong nearest-image choices: 0
+selected 300.jpg: 120 times
+
+These checks exercise unchanged Artwork.m and Parser.m. No network or defaults access.
+# Artwork archive round trip
+original album: Fixture Album
+decoded album: <nil>
+artist preserved: yes
+artwork URL preserved: yes
+
+# Artwork equality and NSSet duplicate filtering
+distinct objects: yes
+isEqual: yes
+hashes equal: no
+NSSet count: 1
+Parser count for two identical album dictionaries: 2
+NSSet count for 100 unique entries plus equal pair (expected 101): 102
+
+# Spotify nearest-300px image selection
+permutations tested: 120
+wrong nearest-image choices: 0
+selected 300.jpg: 120 times
+
+These checks exercise unchanged Artwork.m and Parser.m. No network or defaults access.

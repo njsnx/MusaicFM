@@ -1,0 +1,7 @@
+process=legacyScreenSaver-fixture-reader
+host=1
+shared_snapshot=1
+rows=4
+mode=2
+artwork_count=96
+credentials_present=0

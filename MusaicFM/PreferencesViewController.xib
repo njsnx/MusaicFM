@@ -22,7 +22,7 @@
                 <outlet property="lastFmUserTextField" destination="bWc-AI-kxQ" id="c7V-2T-bRn"/>
                 <outlet property="lastFmWeeklyButton" destination="IMc-ag-Xl2" id="oHc-kS-zLn"/>
                 <outlet property="lastfmPlayedAlbumsRadio" destination="ePH-fH-qW6" id="awz-KT-xK6"/>
-                <outlet property="previewView" destination="22F-DG-X2m" id="hYj-R6-ZUI"/>
+                <outlet property="previewContainer" destination="22F-DG-X2m" id="hYj-R6-ZUI"/>
                 <outlet property="rowLabel" destination="nUY-0S-7NJ" id="yw8-Fa-Yxb"/>
                 <outlet property="rowSlider" destination="Pil-do-IkE" id="GSw-hy-52l"/>
                 <outlet property="spotifyFavoriteSongsRadio" destination="SNV-nA-jNn" id="oPI-nH-fwS"/>
@@ -30,7 +30,6 @@
                 <outlet property="spotifyPlayedAlbumsRadio" destination="WKy-gZ-pTl" id="pE2-l0-IEj"/>
                 <outlet property="spotifySignIn" destination="LzT-bl-40q" id="qvE-ya-q1N"/>
                 <outlet property="titleLabel" destination="8Ds-Ek-Tso" id="ASb-Zy-T2b"/>
-                <outlet property="webView" destination="m05-OP-Omr" id="1WL-nn-YfG"/>
                 <outlet property="window" destination="QvC-M9-y7g" id="vpx-H6-MzY"/>
             </connections>
         </customObject>
@@ -47,16 +46,6 @@
                     <customView placeholderIntrinsicWidth="773" placeholderIntrinsicHeight="818" translatesAutoresizingMaskIntoConstraints="NO" id="Fma-us-Bvs" userLabel="Container">
                         <rect key="frame" x="12" y="12" width="773" height="818"/>
                         <subviews>
-                            <wkWebView hidden="YES" translatesAutoresizingMaskIntoConstraints="NO" id="m05-OP-Omr">
-                                <rect key="frame" x="0.0" y="0.0" width="773" height="818"/>
-                                <wkWebViewConfiguration key="configuration">
-                                    <audiovisualMediaTypes key="mediaTypesRequiringUserActionForPlayback" none="YES"/>
-                                    <wkPreferences key="preferences"/>
-                                </wkWebViewConfiguration>
-                                <connections>
-                                    <outlet property="navigationDelegate" destination="-2" id="WVT-zL-xWe"/>
-                                </connections>
-                            </wkWebView>
                             <stackView distribution="equalSpacing" orientation="vertical" alignment="leading" spacing="12" horizontalStackHuggingPriority="250" verticalStackHuggingPriority="249.99998474121094" verticalHuggingPriority="100" horizontalCompressionResistancePriority="100" verticalCompressionResistancePriority="100" detachesHiddenViews="YES" translatesAutoresizingMaskIntoConstraints="NO" id="5d2-Ao-AQH" userLabel="Main Vertical">
                                 <rect key="frame" x="0.0" y="0.0" width="773" height="818"/>
                                 <subviews>
@@ -186,7 +175,7 @@
                                                                         <real value="3.4028234663852886e+38"/>
                                                                     </customSpacing>
                                                                 </stackView>
-                                                                <customView translatesAutoresizingMaskIntoConstraints="NO" id="22F-DG-X2m" customClass="MusaicFMView">
+                                                                <customView translatesAutoresizingMaskIntoConstraints="NO" id="22F-DG-X2m">
                                                                     <rect key="frame" x="469" y="0.0" width="256" height="160"/>
                                                                     <constraints>
                                                                         <constraint firstAttribute="height" constant="160" id="FoE-gr-wdx"/>
@@ -488,12 +477,8 @@ DQ
                             </stackView>
                         </subviews>
                         <constraints>
-                            <constraint firstItem="m05-OP-Omr" firstAttribute="top" secondItem="Fma-us-Bvs" secondAttribute="top" id="3Sv-VF-7zS"/>
-                            <constraint firstAttribute="trailing" secondItem="m05-OP-Omr" secondAttribute="trailing" id="CFw-Br-Teh"/>
                             <constraint firstAttribute="trailing" secondItem="5d2-Ao-AQH" secondAttribute="trailing" id="PP0-cA-an0"/>
                             <constraint firstItem="5d2-Ao-AQH" firstAttribute="leading" secondItem="Fma-us-Bvs" secondAttribute="leading" id="VNx-YZ-VgV"/>
-                            <constraint firstAttribute="bottom" secondItem="m05-OP-Omr" secondAttribute="bottom" id="XOR-U3-2NE"/>
-                            <constraint firstItem="m05-OP-Omr" firstAttribute="leading" secondItem="Fma-us-Bvs" secondAttribute="leading" id="YmN-on-Aui"/>
                             <constraint firstItem="5d2-Ao-AQH" firstAttribute="top" secondItem="Fma-us-Bvs" secondAttribute="top" id="zBo-eY-kf1"/>
                             <constraint firstAttribute="bottom" secondItem="5d2-Ao-AQH" secondAttribute="bottom" id="zdX-im-tCD"/>
                         </constraints>

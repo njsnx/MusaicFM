@@ -1,0 +1,44 @@
+PASS Loads 96 local fixture artworks without provider calls
+PASS Populates the visible artwork wall
+PASS Initial layout has finite geometry
+PASS Ten unchanged layouts cause zero collection reloads
+PASS Ten unchanged layouts preserve artwork assignments
+PASS Active view owns a valid independent animation timer
+PASS Repeated start reuses the active timer
+PASS Fixture tile has a rendered image before failure test
+PASS Failed replacement preserves the previous tile image
+PASS Failed replacement leaves the animation scheduler running
+PASS Can intercept the image downloader for delayed-completion fixtures
+PASS Replacing a tile cancels the previous image operation
+PASS Late completion from replaced request cannot overwrite the tile
+PASS Current request completion still updates the tile
+PASS Stopping cancels image work and rejects its late completion
+PASS Superseding a held refresh completes the previous caller exactly once with cancellation
+PASS Stopping completes a pending refresh exactly once with cancellation
+PASS Late provider success and failure after cancellation cannot complete callers twice
+PASS Refreshing an inactive view completes immediately with cancellation
+PASS Successful provider refresh completes on main exactly once even with duplicate provider callbacks
+PASS Failed provider refresh completes on main exactly once
+PASS A background refresh request is marshalled to the main thread before touching provider/UI state
+PASS Background-requested refresh cancellation is delivered once on the main thread
+PASS System-host Last.fm user albums renders its saved snapshot without provider access
+PASS System-host Last.fm tag albums renders its saved snapshot without provider access
+PASS System-host Spotify saved albums renders its saved snapshot without provider access
+PASS System-host Spotify new releases renders its saved snapshot without provider access
+PASS System-host Spotify liked-song albums renders its saved snapshot without provider access
+PASS All five host source modes issue zero provider requests and require no Last.fm key
+PASS Twenty stop cycles invalidate/release timers and mark the view inactive
+PASS Twenty start cycles restore one active timer
+PASS Repeated starts do not replace or duplicate active timers
+PASS Zero-size layout remains finite and completes
+PASS Zero-size layout does not allocate visible tiles
+PASS Square one-row viewport supports exactly one tile
+PASS One-tile replacement completes repeatedly without random-index loop
+PASS Invalid zero rows cannot produce non-finite geometry
+PASS Captured actual AppKit wall at 1200 × 720
+PASS Portrait resize keeps tile geometry finite
+PASS Captured actual AppKit wall after portrait resize
+PASS Detaching the view cancels its timer even without a host stop callback
+
+Renderer assertions: 41; failures: 0
+Evidence is an AppKit test-host render using explicitly labelled local fixtures. It is not a lock-screen/legacy-host or live-provider test.

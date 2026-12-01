@@ -11,6 +11,7 @@
 @interface Factory : NSObject
 
 + (NSURLRequest *)lastFmRequest:(NSArray *)queryItems;
++ (NSURLRequest *)lastFmRequest:(NSArray *)queryItems apiKey:(NSString *)apiKey;
 
 + (NSURLComponents *)spotifyAlbums;
 + (NSURLComponents *)spotifyTracks;
@@ -18,5 +19,6 @@
 + (NSURLComponents *)spotifyNewReleases;
 + (NSURLComponents *)spotifyToken;
 + (NSURLComponents *)spotifyAuthentification;
++ (NSURLComponents *)spotifyAuthenticationWithChallenge:(NSString *)challenge state:(NSString *)state;
 
 @end

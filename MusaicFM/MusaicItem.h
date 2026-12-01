@@ -8,6 +8,8 @@
 
 #import <Cocoa/Cocoa.h>
 
+@protocol SDWebImageOperation;
+
 typedef NS_ENUM (NSUInteger, MusaicAnimation) {
     MusaicAnimationNone = 0,
     MusaicAnimationFade = 1,
@@ -15,5 +17,11 @@ typedef NS_ENUM (NSUInteger, MusaicAnimation) {
 };
 
 @interface MusaicItem : NSCollectionViewItem
+
+@property (nonatomic, copy) NSURL *representedArtworkURL;
+@property (nonatomic, strong) id<SDWebImageOperation> imageOperation;
+@property (nonatomic, assign, readonly) NSUInteger imageRequestGeneration;
+
+- (void)cancelImageLoad;
 
 @end

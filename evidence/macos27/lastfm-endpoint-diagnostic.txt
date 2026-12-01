@@ -1,0 +1,2 @@
+{"api_error": 6, "body_bytes": 89, "check": "without_key", "content_type": "application/json", "http_status": 400, "message": "Invalid parameters - Your request is missing a required parameter"}
+{"api_error": 33, "body_bytes": 122, "check": "bundled_key", "content_type": "application/json", "http_status": 403, "message": "Pro Required - The owner of this API key must have an active Pro subscription to call this method"}

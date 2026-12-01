@@ -1,0 +1,12 @@
+date=2026-12-01
+provider=Last.fm
+source=public-user-obrhoff-overall
+result=failure
+artwork_count=0
+elapsed_seconds=0.250
+storage=isolated-debug-directory-0700
+snapshot_saved=no
+cache_source_matches=no
+error_domain=com.obrhoff.MusaicFM.Provider
+error_code=403
+scope=one-live-metadata-request; no-artwork-downloads; no-Spotify-authentication

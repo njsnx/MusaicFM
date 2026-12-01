@@ -8,7 +8,7 @@
 
 #import <Foundation/Foundation.h>
 
-@interface Artwork : NSObject <NSCoding>
+@interface Artwork : NSObject <NSSecureCoding>
 
 @property (nonatomic, readwrite, strong)NSString * album;
 @property (nonatomic, readwrite, strong) NSString *artist;
