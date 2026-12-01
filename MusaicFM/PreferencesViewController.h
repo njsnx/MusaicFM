@@ -9,5 +9,6 @@
 #import <Cocoa/Cocoa.h>
 
 @interface PreferencesViewController : NSWindowController
+- (void)reloadSettings;
 
 @end

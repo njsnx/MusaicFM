@@ -12,5 +12,7 @@
 
 -(void)prepareLayout;
 - (void)fetchData;
+// Completes once on the main thread, including cancellation when replaced or stopped.
+- (void)refreshArtworkWithCompletion:(void (^)(NSArray *artworks, NSError *error))completion;
 
 @end

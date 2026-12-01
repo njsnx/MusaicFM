@@ -1,0 +1,4 @@
+Archive contents: MusaicFM.saver and MusaicFMPreferences.app
+Both extracted signatures verified with codesign --verify --strict.
+Architecture: arm64
+Minimum macOS: 27.0

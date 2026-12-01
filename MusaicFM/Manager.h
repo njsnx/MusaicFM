@@ -20,10 +20,15 @@ typedef NS_ENUM (NSUInteger, Weekly) {
 
 @interface Manager : NSObject
 
+// Injection keeps provider verification independent of user credentials and defaults.
+- (instancetype)initWithSession:(NSURLSession *)session preferences:(Preferences *)preferences;
+- (void)cancelAllRequests;
+
 - (void)performSpotifyUserAlbums:(void (^)(NSArray *items)) completion andFailure:(void (^)(NSError *error))failure;
 - (void)performSpotifyReleases:(void (^)(NSArray *items)) completion andFailure:(void (^)(NSError *error))failure;
 - (void)performSpotifyLikedSongs:(void (^)(NSArray *items)) completion andFailure:(void (^)(NSError *error))failure;
 - (void)performSpotifyToken:(NSString *)code completionHandler:(dispatch_block_t)completion andFailure:(void (^)(NSError *error))failure;
+- (void)performSpotifyToken:(NSString *)code codeVerifier:(NSString *)codeVerifier completionHandler:(dispatch_block_t)completion andFailure:(void (^)(NSError *error))failure;
 - (void)performLastfmTag:(void (^)(NSArray *items)) completion andFailure:(void (^)(NSError *error))failure;
 - (void)performLastfmWeekly:(void (^)(NSArray *items)) completion andFailure:(void (^)(NSError *error))failure;
 

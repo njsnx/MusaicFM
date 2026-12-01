@@ -1,0 +1,737 @@
+#import <Foundation/Foundation.h>
+#import "Manager.h"
+#import "Parser.h"
+#import "Artwork.h"
+#import "Factory.h"
+
+// Deliberately do not link Constants.m or Preferences.m: fixtures must never use
+// upstream credentials, local user defaults or the network.
+NSString *const spotifyClientId = @"fixture-client";
+NSString *const spotifySecretId = @"fixture-secret";
+NSString *const spotifyRedirectUrl = @"fixture://spotify";
+NSString *const lastFmId = @"fixture-lastfm";
+
+static Preferences *fixturePreferences;
+static NSUInteger saveCount;
+static NSUInteger clearCount;
+static NSError *fixturePersistenceError;
+static void (^fixtureSaveInspector)(Preferences *);
+@implementation Preferences
++ (BOOL)supportsSecureCoding { return YES; }
++ (Preferences *)preferences { return fixturePreferences; }
++ (NSURL *)sharedSnapshotURL { return nil; }
++ (BOOL)isScreenSaverHost { return NO; }
+- (BOOL)usesSharedSnapshot { return NO; }
+- (NSError *)lastPersistenceError { return fixturePersistenceError; }
+- (void)synchronize { [self save:nil]; }
+- (BOOL)save:(NSError **)error {
+    saveCount++;
+    if (fixtureSaveInspector) fixtureSaveInspector(self);
+    if (fixturePersistenceError) {
+        if (error) *error = fixturePersistenceError;
+        return NO;
+    }
+    return YES;
+}
+- (void)reload { }
+- (void)validate { }
+- (BOOL)saveLastfmAPIKey:(NSString *)apiKey error:(NSError **)error {
+    if (fixturePersistenceError) {
+        if (error) *error = fixturePersistenceError;
+        return NO;
+    }
+    self.lastfmAPIKey = apiKey;
+    return YES;
+}
+- (NSString *)selectedSourceIdentifier {
+    if (self.mode == PreferencesModeLastFmUser) return [NSString stringWithFormat:@"lastfm:user:%@:%ld", self.lastfmUser, (long)self.lastfmWeekly];
+    if (self.mode == PreferencesModeTag) return [NSString stringWithFormat:@"lastfm:tag:%@", self.lastfmTag];
+    return [NSString stringWithFormat:@"spotify:%lu", (unsigned long)self.mode];
+}
+- (BOOL)importLegacySettingsFromURL:(NSURL *)url error:(NSError **)error {
+    if (error) *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSFeatureUnsupportedError userInfo:nil];
+    return NO;
+}
+- (void)clearSpotifyCredentials {
+    clearCount++;
+    self.spotifyCode = nil;
+    self.spotifyToken = nil;
+    self.spotifyRefresh = nil;
+    self.spotifyUsesPKCE = NO;
+}
+- (void)clear { self.spotifyToken = nil; self.spotifyRefresh = nil; self.spotifyCode = nil; self.artworks = nil; }
+- (instancetype)initWithCoder:(NSCoder *)coder { return [self init]; }
+- (void)encodeWithCoder:(NSCoder *)coder { }
+@end
+
+@interface Manager (FixtureAccess)
+- (instancetype)initWithSession:(NSURLSession *)session preferences:(Preferences *)preferences;
+- (void)performSpotifyToken:(NSString *)code codeVerifier:(NSString *)verifier completionHandler:(dispatch_block_t)completion andFailure:(void (^)(NSError *error))failure;
+- (void)performSpotifyTokenRequest:(NSArray *)requests withCompletionHandler:(void (^)(NSArray *responses))completion andFailure:(void (^)(NSError *error))failure;
+@end
+
+@interface FixtureResponse : NSObject
+@property NSInteger status;
+@property NSData *data;
+@property (nonatomic, strong) NSError *error;
+@property NSTimeInterval delay;
++ (instancetype)status:(NSInteger)status object:(id)object;
+@end
+@implementation FixtureResponse
++ (instancetype)status:(NSInteger)status object:(id)object {
+    FixtureResponse *result = [FixtureResponse new];
+    result.status = status;
+    result.data = [object isKindOfClass:NSData.class] ? object : [NSJSONSerialization dataWithJSONObject:object options:NSJSONWritingFragmentsAllowed error:nil];
+    return result;
+}
+@end
+
+// Encode the legacy field spelling and Spotify's former string URL type, while
+// keeping the archived class name that existing preference archives contain.
+@interface LegacyArtworkFixture : NSObject <NSCoding>
+@end
+@implementation LegacyArtworkFixture
+- (Class)classForKeyedArchiver { return Artwork.class; }
+- (void)encodeWithCoder:(NSCoder *)coder {
+    [coder encodeObject:@"Legacy album" forKey:@"name"];
+    [coder encodeObject:@"Legacy artist" forKey:@"artist"];
+    [coder encodeObject:@"https://api.spotify.test/legacy" forKey:@"url"];
+    [coder encodeObject:[NSURL URLWithString:@"https://images.test/legacy.jpg"] forKey:@"artworkUrl"];
+}
+- (instancetype)initWithCoder:(NSCoder *)coder { return [self init]; }
+@end
+
+static FixtureResponse *(^fixtureHandler)(NSURLRequest *);
+@interface FixtureProtocol : NSURLProtocol
+@property BOOL stopped;
+@end
+@implementation FixtureProtocol
++ (BOOL)canInitWithRequest:(NSURLRequest *)request { return YES; }
++ (NSURLRequest *)canonicalRequestForRequest:(NSURLRequest *)request { return request; }
+- (void)startLoading {
+    FixtureResponse *fixture = fixtureHandler(self.request);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(fixture.delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (self.stopped) return;
+        if (fixture.error) {
+            [self.client URLProtocol:self didFailWithError:fixture.error];
+            return;
+        }
+        NSHTTPURLResponse *response = [[NSHTTPURLResponse alloc] initWithURL:self.request.URL statusCode:fixture.status HTTPVersion:@"HTTP/1.1" headerFields:@{@"Content-Type": @"application/json"}];
+        [self.client URLProtocol:self didReceiveResponse:response cacheStoragePolicy:NSURLCacheStorageNotAllowed];
+        [self.client URLProtocol:self didLoadData:fixture.data];
+        [self.client URLProtocolDidFinishLoading:self];
+    });
+}
+- (void)stopLoading { self.stopped = YES; }
+@end
+
+static NSUInteger assertions;
+static NSUInteger failures;
+static void Check(BOOL condition, NSString *message) {
+    @synchronized(FixtureProtocol.class) {
+        assertions++;
+        if (!condition) { failures++; fprintf(stderr, "FAIL: %s\n", message.UTF8String); }
+    }
+}
+static BOOL WaitFor(BOOL (^condition)(void)) {
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:5];
+    while (!condition() && deadline.timeIntervalSinceNow > 0) {
+        [[NSRunLoop mainRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+    }
+    return condition();
+}
+static void Drain(void) {
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:0.08];
+    while (deadline.timeIntervalSinceNow > 0) [[NSRunLoop mainRunLoop] runMode:NSDefaultRunLoopMode beforeDate:deadline];
+}
+static NSDictionary *Album(NSUInteger index) {
+    return @{@"id": [NSString stringWithFormat:@"album-%lu", (unsigned long)index],
+             @"name": [NSString stringWithFormat:@"Album %lu", (unsigned long)index],
+             @"artists": @[@{@"name": @"Artist"}],
+             @"href": [NSString stringWithFormat:@"https://api.spotify.test/albums/%lu", (unsigned long)index],
+             @"images": @[@{@"width": @640, @"url": [NSString stringWithFormat:@"https://images.test/%lu-large.jpg", (unsigned long)index]},
+                           @{@"width": @64, @"url": [NSString stringWithFormat:@"https://images.test/%lu-small.jpg", (unsigned long)index]},
+                           @{@"width": @300, @"url": [NSString stringWithFormat:@"https://images.test/%lu.jpg", (unsigned long)index]}]};
+}
+static NSString *Query(NSURLRequest *request, NSString *key) {
+    for (NSURLQueryItem *item in [NSURLComponents componentsWithURL:request.URL resolvingAgainstBaseURL:NO].queryItems) {
+        if ([item.name isEqual:key]) return item.value;
+    }
+    return nil;
+}
+static NSDictionary *FormBody(NSURLRequest *request) {
+    NSData *data = request.HTTPBody;
+    if (!data && request.HTTPBodyStream) {
+        NSInputStream *stream = request.HTTPBodyStream;
+        NSMutableData *body = [NSMutableData data];
+        [stream open];
+        uint8_t bytes[1024];
+        NSInteger length;
+        while ((length = [stream read:bytes maxLength:sizeof bytes]) > 0) [body appendBytes:bytes length:(NSUInteger)length];
+        [stream close];
+        data = body;
+    }
+    NSString *body = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] ?: @"";
+    NSURLComponents *components = [NSURLComponents componentsWithString:[@"https://fixture.test/?" stringByAppendingString:body]];
+    NSMutableDictionary *parameters = [NSMutableDictionary dictionary];
+    for (NSURLQueryItem *item in components.queryItems) if (item.value) parameters[item.name] = item.value;
+    return parameters;
+}
+static Manager *NewManager(NSURLSession **session) {
+    fixturePreferences = [Preferences new];
+    fixturePreferences.spotifyToken = @"old-access";
+    fixturePreferences.spotifyRefresh = @"old-refresh";
+    fixturePreferences.lastfmUser = @"fixture-user";
+    fixturePreferences.lastfmTag = @"fixture-tag";
+    fixturePreferences.artworks = @[];
+    fixturePreferences.artworkSourceIdentifier = @"fixture-old-owner";
+    saveCount = 0;
+    clearCount = 0;
+    fixturePersistenceError = nil;
+    fixtureSaveInspector = nil;
+    NSURLSessionConfiguration *configuration = NSURLSessionConfiguration.ephemeralSessionConfiguration;
+    configuration.protocolClasses = @[FixtureProtocol.class];
+    *session = [NSURLSession sessionWithConfiguration:configuration delegate:nil delegateQueue:NSOperationQueue.mainQueue];
+    return [[Manager alloc] initWithSession:*session preferences:fixturePreferences];
+}
+static NSArray *LastGood(void) {
+    Artwork *artwork = [Artwork new];
+    artwork.album = @"Last good album";
+    artwork.artworkUrl = [NSURL URLWithString:@"https://images.test/last-good.jpg"];
+    return @[artwork];
+}
+
+static void TestPagination(NSUInteger count, BOOL releases, BOOL tracks) {
+    NSURLSession *session;
+    Manager *manager = NewManager(&session);
+    fixturePreferences.mode = releases ? PreferencesModeSpotifyReleases : tracks ? PreferencesModeSpotifyLikedSongs : PreferencesModeSpotifyUser;
+    __block NSUInteger requests = 0;
+    fixtureHandler = ^FixtureResponse *(NSURLRequest *request) {
+        @synchronized(FixtureProtocol.class) { requests++; }
+        NSString *expectedPath = releases ? @"/v1/browse/new-releases" : tracks ? @"/v1/me/tracks" : @"/v1/me/albums";
+        Check([request.URL.path isEqual:expectedPath], @"pagination requests expected provider endpoint");
+        NSUInteger offset = [Query(request, @"offset") integerValue];
+        NSUInteger limit = [Query(request, @"limit") integerValue];
+        Check(limit > 0 && limit <= 50, @"pagination uses a bounded page size");
+        NSMutableArray *items = [NSMutableArray array];
+        for (NSUInteger index = offset; index < MIN(offset + limit, count); index++) {
+            NSDictionary *album = Album(index);
+            [items addObject:releases ? album : tracks ? @{@"track": @{@"album": album}} : @{@"album": album}];
+        }
+        NSDictionary *page = @{@"items": items, @"total": @(count), @"limit": @(limit), @"offset": @(offset)};
+        return [FixtureResponse status:200 object:releases ? @{@"albums": page} : page];
+    };
+    __block NSInteger callbacks = 0;
+    __block NSArray *result;
+    __block NSError *error;
+    void (^done)(NSArray *) = ^(NSArray *items) { callbacks++; result = items; };
+    void (^failed)(NSError *) = ^(NSError *failure) { callbacks++; error = failure; };
+    if (releases) [manager performSpotifyReleases:done andFailure:failed];
+    else if (tracks) [manager performSpotifyLikedSongs:done andFailure:failed];
+    else [manager performSpotifyUserAlbums:done andFailure:failed];
+    Check(WaitFor(^BOOL{ return callbacks > 0; }), @"pagination completes including zero and one-page libraries");
+    Drain();
+    Check(error == nil, @"valid page response succeeds");
+    Check(callbacks == 1, @"provider completes exactly once");
+    Check(result.count == count, [NSString stringWithFormat:@"provider retains all %lu albums exactly once", (unsigned long)count]);
+    Check(requests == MAX((NSUInteger)1, (count + 49) / 50), @"provider fetches each required page exactly once");
+    Check([fixturePreferences.artworks isEqual:result], @"successful result becomes the cache");
+    Check([fixturePreferences.artworkSourceIdentifier isEqual:fixturePreferences.selectedSourceIdentifier], @"Spotify cache records the selected source as its owner");
+    [session invalidateAndCancel];
+}
+
+static void TestEmptyBatch(void) {
+    NSURLSession *session;
+    Manager *manager = NewManager(&session);
+    fixtureHandler = ^FixtureResponse *(NSURLRequest *request) { Check(NO, @"empty batch never starts a request"); return [FixtureResponse status:200 object:@{}]; };
+    __block NSUInteger callbacks = 0;
+    [manager performSpotifyTokenRequest:@[] withCompletionHandler:^(NSArray *responses) { callbacks++; Check(responses.count == 0, @"empty batch returns no responses"); } andFailure:^(NSError *error) { callbacks++; Check(NO, @"empty batch succeeds"); }];
+    Check(WaitFor(^BOOL{ return callbacks > 0; }), @"empty batch completes");
+    Check(callbacks == 1, @"empty batch completes once");
+    [session invalidateAndCancel];
+}
+
+static void TestLastfmSuccess(BOOL tag, BOOL empty) {
+    NSURLSession *session;
+    Manager *manager = NewManager(&session);
+    fixturePreferences.mode = tag ? PreferencesModeTag : PreferencesModeLastFmUser;
+    fixturePreferences.lastfmWeekly = Weekly7Days;
+    fixturePreferences.lastfmAPIKey = @"fixture-custom-lastfm-api-key";
+    NSDictionary *album = @{@"name": @"Last.fm album", @"artist": @{@"name": @"Artist"},
+                            @"image": @[@{@"#text": @"https://images.test/lastfm-success.jpg"}]};
+    fixtureHandler = ^FixtureResponse *(NSURLRequest *request) {
+        Check([Query(request, @"method").lowercaseString isEqual:tag ? @"tag.gettopalbums" : @"user.gettopalbums"], @"Last.fm selects the requested mode");
+        Check([Query(request, @"api_key") isEqual:@"fixture-custom-lastfm-api-key"], @"Last.fm user and tag requests use the configured API key");
+        if (!tag) Check([Query(request, @"period") isEqual:@"7day"], @"Last.fm includes the selected period");
+        NSString *envelope = tag ? @"albums" : @"topalbums";
+        return [FixtureResponse status:200 object:@{envelope: @{@"album": empty ? (id)@[] : album}}];
+    };
+    __block NSUInteger callbacks = 0;
+    __block NSArray *result;
+    void (^done)(NSArray *) = ^(NSArray *items) { callbacks++; result = items; };
+    void (^failed)(NSError *) = ^(NSError *error) { callbacks++; Check(NO, @"valid Last.fm data succeeds"); };
+    if (tag) [manager performLastfmTag:done andFailure:failed];
+    else [manager performLastfmWeekly:done andFailure:failed];
+    Check(WaitFor(^BOOL{ return callbacks > 0; }), @"Last.fm valid response completes");
+    Drain();
+    Check(callbacks == 1 && result.count == (empty ? 0 : 1), @"Last.fm accepts empty arrays and single-object album responses");
+    Check([fixturePreferences.artworks isEqual:result] && saveCount == 1, @"Last.fm caches valid responses once");
+    Check([fixturePreferences.artworkSourceIdentifier isEqual:fixturePreferences.selectedSourceIdentifier], @"Last.fm cache records the selected source as its owner");
+    [session invalidateAndCancel];
+}
+
+static void TestLastfmFactoryFallback(void) {
+    NSArray *items = @[[NSURLQueryItem queryItemWithName:@"method" value:@"user.gettopalbums"]];
+    Check([Query([Factory lastFmRequest:items], @"api_key") isEqual:lastFmId], @"the compatible Last.fm factory method retains the bundled fallback");
+    Check([Query([Factory lastFmRequest:items apiKey:nil], @"api_key") isEqual:lastFmId], @"a missing Last.fm custom key uses the bundled fallback");
+    Check([Query([Factory lastFmRequest:items apiKey:@"fixture-custom-lastfm-api-key"], @"api_key") isEqual:@"fixture-custom-lastfm-api-key"], @"the Last.fm factory accepts an explicit custom key");
+}
+
+static void TestLastfmProError(void) {
+    NSURLSession *session;
+    Manager *manager = NewManager(&session);
+    fixturePreferences.mode = PreferencesModeLastFmUser;
+    NSString *customKey = @"fixture-private-lastfm-api-key";
+    fixturePreferences.lastfmAPIKey = customKey;
+    NSArray *cached = LastGood();
+    fixturePreferences.artworks = cached;
+    __block NSString *requestedURL;
+    fixtureHandler = ^FixtureResponse *(NSURLRequest *request) {
+        requestedURL = request.URL.absoluteString;
+        Check([Query(request, @"api_key") isEqual:customKey], @"the failing Last.fm request uses the configured key");
+        NSString *message = [NSString stringWithFormat:@"Pro required for key %@ at %@", customKey, requestedURL];
+        return [FixtureResponse status:403 object:@{@"error": @33, @"message": message}];
+    };
+    __block NSUInteger callbacks = 0;
+    __block NSUInteger successes = 0;
+    __block NSError *failure;
+    [manager performLastfmWeekly:^(NSArray *items) { callbacks++; successes++; } andFailure:^(NSError *error) { callbacks++; failure = error; }];
+    Check(WaitFor(^BOOL{ return callbacks > 0; }), @"Last.fm Pro requirement returns a result");
+    Drain();
+    NSString *expected = @"Last.fm requires the API key owner to have Pro. Add your own eligible API key in MusaicFM Preferences.";
+    Check(callbacks == 1 && successes == 0 && [failure.localizedDescription isEqual:expected], @"Last.fm error 33 provides actionable guidance exactly once");
+    Check(![failure.description containsString:customKey] && ![failure.description containsString:requestedURL], @"Last.fm error guidance does not expose the API key or full request URL");
+    Check(fixturePreferences.artworks == cached && [fixturePreferences.artworkSourceIdentifier isEqual:@"fixture-old-owner"], @"Last.fm Pro requirement preserves cached artwork and owner");
+    Check(saveCount == 0, @"Last.fm Pro requirement never saves an invalid response");
+    [session invalidateAndCancel];
+}
+
+static void TestLastfmTransportErrorPrivacy(void) {
+    NSURLSession *session;
+    Manager *manager = NewManager(&session);
+    fixturePreferences.mode = PreferencesModeLastFmUser;
+    NSString *customKey = @"fixture-private-timeout-api-key";
+    fixturePreferences.lastfmAPIKey = customKey;
+    NSArray *cached = LastGood();
+    fixturePreferences.artworks = cached;
+    __block NSString *requestedURL;
+    fixtureHandler = ^FixtureResponse *(NSURLRequest *request) {
+        requestedURL = request.URL.absoluteString;
+        FixtureResponse *response = [FixtureResponse new];
+        NSString *message = [NSString stringWithFormat:@"Timeout for %@ at %@", customKey, requestedURL];
+        response.error = [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorTimedOut
+                                        userInfo:@{NSLocalizedDescriptionKey: message,
+                                                   NSURLErrorFailingURLErrorKey: request.URL}];
+        return response;
+    };
+    __block NSUInteger callbacks = 0;
+    __block NSUInteger successes = 0;
+    __block NSError *failure;
+    [manager performLastfmWeekly:^(NSArray *items) { callbacks++; successes++; } andFailure:^(NSError *error) { callbacks++; failure = error; }];
+    Check(WaitFor(^BOOL{ return callbacks > 0; }), @"a Last.fm transport error returns a result");
+    Drain();
+    Check(callbacks == 1 && successes == 0, @"a Last.fm transport error fails exactly once");
+    Check([failure.domain isEqual:NSURLErrorDomain] && failure.code == NSURLErrorTimedOut, @"sanitized transport errors retain their domain and code");
+    Check([failure.localizedDescription isEqual:@"The music service request timed out. Please try again."], @"a timeout has useful fixed guidance");
+    Check(![failure.description containsString:customKey] && ![failure.description containsString:requestedURL], @"sanitized transport errors cannot reveal the API key or request URL");
+    Check(failure.userInfo[NSURLErrorFailingURLErrorKey] == nil, @"sanitized transport errors remove failing-URL metadata");
+    Check(fixturePreferences.artworks == cached && [fixturePreferences.artworkSourceIdentifier isEqual:@"fixture-old-owner"], @"a transport error preserves cached artwork and ownership");
+    Check(saveCount == 0, @"a transport error never saves invalid artwork");
+    [session invalidateAndCancel];
+}
+
+static void TestCancellation(void) {
+    NSURLSession *session;
+    Manager *manager = NewManager(&session);
+    fixturePreferences.mode = PreferencesModeSpotifyUser;
+    NSArray *cached = LastGood();
+    fixturePreferences.artworks = cached;
+    fixtureHandler = ^FixtureResponse *(NSURLRequest *request) {
+        FixtureResponse *response = [FixtureResponse status:200 object:@{@"items": @[@{@"album": Album(1)}], @"total": @1}];
+        response.delay = 0.03;
+        return response;
+    };
+    __block NSUInteger callbacks = 0;
+    [manager performSpotifyUserAlbums:^(NSArray *items) { callbacks++; } andFailure:^(NSError *error) { callbacks++; }];
+    [manager cancelAllRequests];
+    Drain();
+    Check(callbacks == 0, @"cancelled provider callbacks do not reach an obsolete screen");
+    Check(fixturePreferences.artworks == cached && saveCount == 0, @"cancelled request cannot replace cached artwork");
+    Check([fixturePreferences.artworkSourceIdentifier isEqual:@"fixture-old-owner"], @"cancelled request preserves the cached artwork owner");
+    [session invalidateAndCancel];
+}
+
+static void FetchSelectedProvider(Manager *manager, void (^done)(NSArray *), void (^failed)(NSError *)) {
+    switch (fixturePreferences.mode) {
+        case PreferencesModeTag: [manager performLastfmTag:done andFailure:failed]; break;
+        case PreferencesModeSpotifyUser: [manager performSpotifyUserAlbums:done andFailure:failed]; break;
+        case PreferencesModeSpotifyLikedSongs: [manager performSpotifyLikedSongs:done andFailure:failed]; break;
+        default: [manager performLastfmWeekly:done andFailure:failed]; break;
+    }
+}
+
+static void TestStaleSourceResponse(BOOL spotify, NSUInteger changedField, BOOL oldRequestFails) {
+    NSURLSession *session;
+    Manager *manager = NewManager(&session);
+    fixturePreferences.mode = spotify ? PreferencesModeSpotifyUser : PreferencesModeLastFmUser;
+    NSArray *cached = LastGood();
+    fixturePreferences.artworks = cached;
+    __block BOOL oldRequest = YES;
+    __block BOOL started = NO;
+    fixtureHandler = ^FixtureResponse *(NSURLRequest *request) {
+        dispatch_async(dispatch_get_main_queue(), ^{ started = YES; });
+        FixtureResponse *response;
+        if (oldRequest && oldRequestFails) {
+            response = [FixtureResponse status:503 object:@{@"error": @{@"status": @503}}];
+        } else if ([request.URL.path hasPrefix:@"/v1/"]) {
+            NSDictionary *album = Album(oldRequest ? 1 : 2);
+            id item = [request.URL.path isEqual:@"/v1/me/tracks"] ? @{@"track": @{@"album": album}} : @{@"album": album};
+            response = [FixtureResponse status:200 object:@{@"items": @[item], @"total": @1}];
+        } else {
+            NSString *envelope = [Query(request, @"method").lowercaseString isEqual:@"tag.gettopalbums"] ? @"albums" : @"topalbums";
+            NSString *image = oldRequest ? @"https://images.test/old-user.jpg" : @"https://images.test/new-user.jpg";
+            response = [FixtureResponse status:200 object:@{envelope: @{@"album": @[@{@"name": @"Album", @"image": @[@{@"#text": image}]}]}}];
+        }
+        response.delay = oldRequest ? 0.02 : 0;
+        return response;
+    };
+    __block NSUInteger callbacks = 0;
+    __block NSUInteger successes = 0;
+    void (^done)(NSArray *) = ^(NSArray *items) { callbacks++; successes++; };
+    void (^failed)(NSError *) = ^(NSError *error) { callbacks++; };
+    FetchSelectedProvider(manager, done, failed);
+    Check(WaitFor(^BOOL{ return started; }), @"old provider request starts before the source changes");
+    switch (changedField) {
+        case 0: fixturePreferences.mode = spotify ? PreferencesModeSpotifyLikedSongs : PreferencesModeTag; break;
+        case 1: fixturePreferences.lastfmUser = @"new-fixture-user"; break;
+        case 2: fixturePreferences.lastfmTag = @"new-fixture-tag"; break;
+        default: fixturePreferences.lastfmWeekly = Weekly7Days; break;
+    }
+    // Deliberately do not cancel: this reproduces the UI's debounce interval.
+    Drain();
+    Check(callbacks == 0, @"an obsolete source's delayed success or failure is discarded");
+    Check(fixturePreferences.artworks == cached && saveCount == 0, @"an obsolete source cannot publish artwork under the changed settings");
+    Check([fixturePreferences.artworkSourceIdentifier isEqual:@"fixture-old-owner"], @"an obsolete response cannot relabel cached artwork");
+    oldRequest = NO;
+    FetchSelectedProvider(manager, done, failed);
+    Check(WaitFor(^BOOL{ return callbacks > 0; }), @"a new request for the current source still completes");
+    Drain();
+    Check(callbacks == 1 && successes == 1 && saveCount == 1, @"current source succeeds exactly once after an obsolete response");
+    Check(fixturePreferences.artworks != cached && fixturePreferences.artworks.count == 1, @"current source can replace the last-good cache");
+    Check([fixturePreferences.artworkSourceIdentifier isEqual:fixturePreferences.selectedSourceIdentifier], @"current source owns its newly saved artwork");
+    [session invalidateAndCancel];
+}
+
+static void TestFailurePreservesCache(FixtureResponse *response, BOOL spotify, NSString *label) {
+    NSURLSession *session;
+    Manager *manager = NewManager(&session);
+    fixturePreferences.mode = spotify ? PreferencesModeSpotifyUser : PreferencesModeLastFmUser;
+    NSArray *cached = LastGood();
+    fixturePreferences.artworks = cached;
+    fixtureHandler = ^FixtureResponse *(NSURLRequest *request) { return response; };
+    __block NSUInteger callbacks = 0;
+    __block BOOL failed = NO;
+    void (^done)(NSArray *) = ^(NSArray *items) { callbacks++; };
+    void (^failure)(NSError *) = ^(NSError *error) { callbacks++; failed = error != nil; };
+    if (spotify) [manager performSpotifyUserAlbums:done andFailure:failure];
+    else [manager performLastfmWeekly:done andFailure:failure];
+    Check(WaitFor(^BOOL{ return callbacks > 0; }), [label stringByAppendingString:@" completes"]);
+    Drain();
+    Check(failed && callbacks == 1, [label stringByAppendingString:@" fails exactly once"]);
+    Check(fixturePreferences.artworks == cached, [label stringByAppendingString:@" preserves last successful cache"]);
+    Check([fixturePreferences.artworkSourceIdentifier isEqual:@"fixture-old-owner"], [label stringByAppendingString:@" preserves the cached artwork owner"]);
+    Check(saveCount == 0, [label stringByAppendingString:@" does not save invalid data"]);
+    [session invalidateAndCancel];
+}
+
+static NSURLRequest *DataRequest(NSString *suffix) { return [NSURLRequest requestWithURL:[NSURL URLWithString:[@"https://api.spotify.test/" stringByAppendingString:suffix]]]; }
+static void TestSharedRefresh(BOOL succeeds) {
+    NSURLSession *session;
+    Manager *manager = NewManager(&session);
+    NSArray *cached = LastGood();
+    fixturePreferences.artworks = cached;
+    __block NSUInteger refreshes = 0;
+    __block NSUInteger dataRequests = 0;
+    fixtureHandler = ^FixtureResponse *(NSURLRequest *request) {
+        if ([request.URL.path isEqual:@"/api/token"]) {
+            @synchronized(FixtureProtocol.class) { refreshes++; }
+            FixtureResponse *response = [FixtureResponse status:200 object:@{@"access_token": @"new-access", @"refresh_token": @"rotated-refresh", @"token_type": @"Bearer", @"expires_in": @3600}];
+            response.delay = 0.04;
+            return response;
+        }
+        @synchronized(FixtureProtocol.class) { dataRequests++; }
+        if (!succeeds || [[request valueForHTTPHeaderField:@"Authorization"] isEqual:@"Bearer old-access"]) {
+            return [FixtureResponse status:401 object:@{@"error": @{@"status": @401, @"message": @"Expired"}}];
+        }
+        return [FixtureResponse status:200 object:@{@"items": @[], @"total": @0}];
+    };
+    __block NSUInteger callbacks = 0;
+    __block NSUInteger errors = 0;
+    for (NSUInteger index = 0; index < 2; index++) {
+        [manager performSpotifyTokenRequest:@[DataRequest([NSString stringWithFormat:@"batch%lu", (unsigned long)index])]
+                     withCompletionHandler:^(NSArray *responses) { callbacks++; Check(responses.count == 1, @"retry returns exactly the requested response"); }
+                                andFailure:^(NSError *error) { callbacks++; errors++; }];
+    }
+    Check(WaitFor(^BOOL{ return callbacks == 2; }), @"concurrent unauthorized calls both finish");
+    Drain();
+    Check(callbacks == 2, @"concurrent calls finish once each");
+    Check(refreshes == 1, @"concurrent 401 responses share a single refresh");
+    Check(dataRequests == 4, @"each request retries only once");
+    Check(errors == (succeeds ? 0 : 2), @"persistent authorization failure is bounded");
+    Check([fixturePreferences.spotifyRefresh isEqual:@"rotated-refresh"], @"refresh-token rotation is retained");
+    Check(fixturePreferences.artworks == cached, @"token recovery preserves artwork cache");
+    Check([fixturePreferences.artworkSourceIdentifier isEqual:@"fixture-old-owner"], @"token recovery preserves the cached artwork owner");
+    [session invalidateAndCancel];
+}
+
+static void TestInvalidRefresh(void) {
+    NSURLSession *session;
+    Manager *manager = NewManager(&session);
+    NSArray *cached = LastGood();
+    fixturePreferences.artworks = cached;
+    fixturePreferences.mode = PreferencesModeSpotifyLikedSongs;
+    fixturePreferences.spotifyCode = @"revoked-code";
+    fixturePreferences.spotifyUsesPKCE = YES;
+    __block NSUInteger refreshes = 0;
+    fixtureHandler = ^FixtureResponse *(NSURLRequest *request) {
+        if ([request.URL.path isEqual:@"/api/token"]) { refreshes++; return [FixtureResponse status:400 object:@{@"error": @"invalid_grant"}]; }
+        return [FixtureResponse status:401 object:@{@"error": @{@"status": @401}}];
+    };
+    __block NSUInteger callbacks = 0;
+    [manager performSpotifyTokenRequest:@[DataRequest(@"expired")] withCompletionHandler:^(NSArray *responses) { callbacks++; Check(NO, @"invalid refresh must fail"); } andFailure:^(NSError *error) { callbacks++; Check(error != nil, @"invalid grant supplies an error"); }];
+    Check(WaitFor(^BOOL{ return callbacks > 0; }), @"invalid grant completes");
+    Drain();
+    Check(callbacks == 1 && refreshes == 1, @"invalid grant terminates after one refresh");
+    Check(clearCount == 1, @"invalid grant uses the explicit credential-clearing API once");
+    Check(fixturePreferences.spotifyToken == nil && fixturePreferences.spotifyRefresh == nil && fixturePreferences.spotifyCode == nil && !fixturePreferences.spotifyUsesPKCE, @"invalid grant removes revoked credentials and resets the authorization mode");
+    Check(fixturePreferences.artworks == cached, @"invalid grant does not erase cached artwork");
+    Check([fixturePreferences.artworkSourceIdentifier isEqual:@"fixture-old-owner"], @"invalid grant preserves the cached artwork owner");
+    Check(fixturePreferences.mode == PreferencesModeSpotifyLikedSongs && saveCount == 1, @"invalid grant persists revoked credentials without changing the selected artwork source");
+    [session invalidateAndCancel];
+}
+
+static void TestPKCE(void) {
+    NSURLSession *session;
+    Manager *manager = NewManager(&session);
+    fixturePreferences.mode = PreferencesModeSpotifyUser;
+    fixturePreferences.artworks = LastGood();
+    fixtureSaveInspector = ^(Preferences *preferences) {
+        Check(preferences.artworks.count == 0 && preferences.artworkSourceIdentifier == nil, @"a new grant removes prior-account artwork before persistence");
+    };
+    __block NSUInteger exchanges = 0;
+    __block NSUInteger refreshes = 0;
+    fixtureHandler = ^FixtureResponse *(NSURLRequest *request) {
+        if ([request.URL.path isEqual:@"/api/token"]) {
+            NSDictionary *body = FormBody(request);
+            Check([body[@"client_id"] isEqual:@"fixture-client"], @"PKCE sends the public client ID");
+            Check(body[@"client_secret"] == nil && [request valueForHTTPHeaderField:@"Authorization"] == nil, @"PKCE never sends a client secret or Basic credentials");
+            if ([body[@"grant_type"] isEqual:@"authorization_code"]) {
+                exchanges++;
+                Check([body[@"code_verifier"] isEqual:@"fixture-verifier-with-characters_~.12345678901234567890"], @"PKCE exchange includes the original verifier");
+                Check([body[@"code"] isEqual:@"fixture-code"], @"PKCE exchange includes the callback code");
+                return [FixtureResponse status:200 object:@{@"access_token": @"pkce-access", @"refresh_token": @"pkce-refresh"}];
+            }
+            refreshes++;
+            Check([body[@"refresh_token"] isEqual:@"pkce-refresh"], @"PKCE refresh uses the stored refresh token");
+            return [FixtureResponse status:200 object:@{@"access_token": @"pkce-new-access", @"refresh_token": @"pkce-rotated-refresh"}];
+        }
+        if ([[request valueForHTTPHeaderField:@"Authorization"] isEqual:@"Bearer pkce-access"]) return [FixtureResponse status:401 object:@{@"error": @{@"status": @401}}];
+        return [FixtureResponse status:200 object:@{@"items": @[], @"total": @0}];
+    };
+    __block NSUInteger callbacks = 0;
+    [manager performSpotifyToken:@"fixture-code" codeVerifier:@"fixture-verifier-with-characters_~.12345678901234567890" completionHandler:^{ callbacks++; } andFailure:^(NSError *error) { callbacks++; Check(NO, @"valid PKCE code exchange succeeds"); }];
+    Check(WaitFor(^BOOL{ return callbacks > 0; }), @"PKCE exchange completes");
+    Check(exchanges == 1 && [[fixturePreferences valueForKey:@"spotifyUsesPKCE"] boolValue], @"PKCE exchange records its refresh mode");
+    Check(fixturePreferences.artworks.count == 0 && fixturePreferences.artworkSourceIdentifier == nil && saveCount == 1, @"a new grant cannot expose the previous account's cache");
+    NSArray *currentAccountCache = LastGood();
+    fixturePreferences.artworks = currentAccountCache;
+    fixturePreferences.artworkSourceIdentifier = fixturePreferences.selectedSourceIdentifier;
+    NSString *currentOwner = fixturePreferences.artworkSourceIdentifier;
+    fixtureSaveInspector = ^(Preferences *preferences) {
+        Check(preferences.artworks == currentAccountCache && [preferences.artworkSourceIdentifier isEqual:currentOwner], @"a token refresh retains artwork and its owner before persistence");
+    };
+    [manager performSpotifyTokenRequest:@[DataRequest(@"pkce-data")] withCompletionHandler:^(NSArray *responses) { callbacks++; } andFailure:^(NSError *error) { callbacks++; Check(NO, @"PKCE refresh succeeds"); }];
+    Check(WaitFor(^BOOL{ return callbacks == 2; }), @"PKCE refresh completes the original request");
+    Drain();
+    Check(callbacks == 2 && refreshes == 1, @"PKCE refresh completes once");
+    Check([fixturePreferences.spotifyRefresh isEqual:@"pkce-rotated-refresh"], @"PKCE refresh stores token rotation");
+    Check(fixturePreferences.artworks == currentAccountCache && [fixturePreferences.artworkSourceIdentifier isEqual:currentOwner], @"PKCE refresh preserves the current account cache and owner");
+    [session invalidateAndCancel];
+}
+
+static NSError *PersistenceError(void) {
+    return [NSError errorWithDomain:@"MusaicFM.Fixture.Persistence" code:1 userInfo:@{NSLocalizedDescriptionKey: @"Fixture save failure"}];
+}
+
+static void TestArtworkSaveFailure(BOOL spotify) {
+    NSURLSession *session;
+    Manager *manager = NewManager(&session);
+    fixturePreferences.mode = spotify ? PreferencesModeSpotifyUser : PreferencesModeLastFmUser;
+    NSArray *cached = LastGood();
+    fixturePreferences.artworks = cached;
+    fixturePersistenceError = PersistenceError();
+    fixtureHandler = ^FixtureResponse *(NSURLRequest *request) {
+        if (spotify) return [FixtureResponse status:200 object:@{@"items": @[@{@"album": Album(1)}], @"total": @1}];
+        return [FixtureResponse status:200 object:@{@"topalbums": @{@"album": @[@{@"name": @"New album", @"image": @[@{@"#text": @"https://images.test/new-lastfm.jpg"}]}]}}];
+    };
+    __block NSUInteger callbacks = 0;
+    __block NSUInteger successes = 0;
+    __block NSError *failure;
+    void (^done)(NSArray *) = ^(NSArray *items) { callbacks++; successes++; };
+    void (^failed)(NSError *) = ^(NSError *error) { callbacks++; failure = error; };
+    if (spotify) [manager performSpotifyUserAlbums:done andFailure:failed];
+    else [manager performLastfmWeekly:done andFailure:failed];
+    Check(WaitFor(^BOOL{ return callbacks > 0; }), @"artwork persistence failure completes");
+    Drain();
+    Check(callbacks == 1 && successes == 0 && failure == fixturePersistenceError, @"artwork persistence failure reaches only the failure callback");
+    Check(fixturePreferences.artworks == cached, @"artwork persistence failure restores the last-good cache");
+    Check([fixturePreferences.artworkSourceIdentifier isEqual:@"fixture-old-owner"], @"artwork persistence failure restores the previous cache owner");
+    Check(saveCount == 1, @"artwork persistence failure does not repeatedly save");
+    [session invalidateAndCancel];
+}
+
+static void TestTokenExchangeSaveFailure(void) {
+    NSURLSession *session;
+    Manager *manager = NewManager(&session);
+    fixturePreferences.spotifyCode = @"old-code";
+    fixturePreferences.spotifyUsesPKCE = NO;
+    NSArray *cached = LastGood();
+    fixturePreferences.artworks = cached;
+    fixturePersistenceError = PersistenceError();
+    fixtureSaveInspector = ^(Preferences *preferences) {
+        Check(preferences.artworks.count == 0 && preferences.artworkSourceIdentifier == nil, @"a new grant clears prior artwork before a failing save");
+    };
+    fixtureHandler = ^FixtureResponse *(NSURLRequest *request) {
+        return [FixtureResponse status:200 object:@{@"access_token": @"unsaved-access", @"refresh_token": @"unsaved-refresh"}];
+    };
+    __block NSUInteger callbacks = 0;
+    __block NSUInteger successes = 0;
+    __block NSError *failure;
+    [manager performSpotifyToken:@"fixture-code" codeVerifier:@"fixture-verifier-with-characters_~.12345678901234567890" completionHandler:^{ callbacks++; successes++; } andFailure:^(NSError *error) { callbacks++; failure = error; }];
+    Check(WaitFor(^BOOL{ return callbacks > 0; }), @"token exchange persistence failure completes");
+    Drain();
+    Check(callbacks == 1 && successes == 0 && failure == fixturePersistenceError, @"unsaved token exchange reports failure exactly once");
+    Check([fixturePreferences.spotifyToken isEqual:@"unsaved-access"] && [fixturePreferences.spotifyRefresh isEqual:@"unsaved-refresh"], @"failed persistence retains newly issued tokens for a later save attempt");
+    Check(fixturePreferences.spotifyCode == nil && fixturePreferences.spotifyUsesPKCE, @"failed persistence retains the new authorization mode without reusing the consumed code");
+    Check(fixturePreferences.artworks.count == 0 && fixturePreferences.artworkSourceIdentifier == nil && saveCount == 1, @"a failed new-grant save does not restore prior-account artwork");
+    [session invalidateAndCancel];
+}
+
+static void TestRefreshSaveFailure(void) {
+    NSURLSession *session;
+    Manager *manager = NewManager(&session);
+    fixturePreferences.spotifyUsesPKCE = YES;
+    NSArray *cached = LastGood();
+    fixturePreferences.artworks = cached;
+    fixturePersistenceError = PersistenceError();
+    fixtureSaveInspector = ^(Preferences *preferences) {
+        Check(preferences.artworks == cached && [preferences.artworkSourceIdentifier isEqual:@"fixture-old-owner"], @"a failing token refresh save retains artwork ownership");
+    };
+    __block NSUInteger refreshes = 0;
+    __block NSUInteger dataRequests = 0;
+    fixtureHandler = ^FixtureResponse *(NSURLRequest *request) {
+        if ([request.URL.path isEqual:@"/api/token"]) {
+            refreshes++;
+            return [FixtureResponse status:200 object:@{@"access_token": @"unsaved-access", @"refresh_token": @"unsaved-refresh"}];
+        }
+        dataRequests++;
+        return [FixtureResponse status:401 object:@{@"error": @{@"status": @401}}];
+    };
+    __block NSUInteger callbacks = 0;
+    __block NSUInteger successes = 0;
+    __block NSError *failure;
+    [manager performSpotifyTokenRequest:@[DataRequest(@"unsaved-refresh")] withCompletionHandler:^(NSArray *responses) { callbacks++; successes++; } andFailure:^(NSError *error) { callbacks++; failure = error; }];
+    Check(WaitFor(^BOOL{ return callbacks > 0; }), @"refresh persistence failure completes");
+    Drain();
+    Check(callbacks == 1 && successes == 0 && failure == fixturePersistenceError, @"unsaved refresh reaches only the failure callback");
+    Check(refreshes == 1 && dataRequests == 1 && saveCount == 1, @"unsaved refresh never retries with unpersisted credentials");
+    Check([fixturePreferences.spotifyToken isEqual:@"unsaved-access"] && [fixturePreferences.spotifyRefresh isEqual:@"unsaved-refresh"] && fixturePreferences.spotifyUsesPKCE, @"failed persistence retains server-rotated tokens and authorization mode");
+    Check(fixturePreferences.artworks == cached, @"unsaved refresh preserves cached artwork");
+    Check([fixturePreferences.artworkSourceIdentifier isEqual:@"fixture-old-owner"], @"unsaved refresh preserves the cached artwork owner");
+    [session invalidateAndCancel];
+}
+
+static void TestParsingAndArchive(void) {
+    NSDictionary *album = Album(1);
+    NSArray *artworks = [Parser parseSpotifyItems:@[album, album, NSNull.null, @"unexpected", @{}, @{@"images": NSNull.null}, @{@"images": @[@{@"url": NSNull.null}]}]];
+    Check(artworks.count == 1, @"Spotify parser ignores malformed entries and removes duplicates");
+    Artwork *artwork = artworks.firstObject;
+    Check([artwork.artworkUrl.absoluteString isEqual:@"https://images.test/1.jpg"], @"Spotify parser selects image nearest 300 pixels");
+    Check([artwork.url isKindOfClass:NSURL.class], @"Spotify album link has the declared URL type");
+    NSDictionary *lastfm = @{@"name": @"Album", @"artist": @{@"name": @"Artist"}, @"url": @"https://last.fm/music/album", @"image": @[@{@"#text": @""}, @{@"#text": @"https://images.test/lastfm.jpg"}]};
+    Check([Parser parseItems:@[lastfm, lastfm, NSNull.null, @"unexpected", @{}, @{@"image": NSNull.null}]].count == 1, @"Last.fm parser skips malformed entries and removes duplicates");
+    Check([Parser parseSpotifyItems:(id)NSNull.null].count == 0, @"Spotify parser rejects malformed root data");
+    Check([Parser parseItems:(id)NSNull.null].count == 0, @"Last.fm parser rejects malformed root data");
+    Artwork *equalArtwork = [Artwork new];
+    equalArtwork.artworkUrl = artwork.artworkUrl;
+    Check([artwork isEqual:equalArtwork] && artwork.hash == equalArtwork.hash, @"equal artwork obeys the hash contract");
+    NSError *error;
+    NSData *data = [NSKeyedArchiver archivedDataWithRootObject:artwork requiringSecureCoding:NO error:&error];
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    Artwork *decoded = [NSKeyedUnarchiver unarchiveTopLevelObjectWithData:data error:&error];
+#pragma clang diagnostic pop
+    Check(error == nil && [decoded.album isEqual:artwork.album], @"album title survives archive round trip");
+    Check([decoded.artworkUrl isEqual:artwork.artworkUrl] && [decoded.artist isEqual:artwork.artist], @"artwork metadata survives archive round trip");
+    NSData *legacyData = [NSKeyedArchiver archivedDataWithRootObject:[LegacyArtworkFixture new] requiringSecureCoding:NO error:&error];
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    Artwork *legacy = [NSKeyedUnarchiver unarchiveTopLevelObjectWithData:legacyData error:&error];
+#pragma clang diagnostic pop
+    Check(error == nil && [legacy.album isEqual:@"Legacy album"], @"legacy archive album spelling remains readable");
+    Check([legacy.url isKindOfClass:NSURL.class] && [legacy.url.absoluteString isEqual:@"https://api.spotify.test/legacy"], @"legacy archived string links migrate to URLs");
+}
+
+int main(void) {
+    @autoreleasepool {
+        TestParsingAndArchive();
+        for (NSNumber *count in @[@0, @1, @50, @51]) {
+            TestPagination(count.unsignedIntegerValue, NO, NO);
+            TestPagination(count.unsignedIntegerValue, YES, NO);
+            TestPagination(count.unsignedIntegerValue, NO, YES);
+        }
+        TestEmptyBatch();
+        TestLastfmFactoryFallback();
+        TestLastfmProError();
+        TestLastfmTransportErrorPrivacy();
+        for (NSNumber *tag in @[@NO, @YES]) {
+            TestLastfmSuccess(tag.boolValue, NO);
+            TestLastfmSuccess(tag.boolValue, YES);
+        }
+        TestCancellation();
+        for (NSUInteger field = 0; field < 4; field++) {
+            TestStaleSourceResponse(NO, field, NO);
+            TestStaleSourceResponse(YES, field, NO);
+        }
+        TestStaleSourceResponse(NO, 1, YES);
+        TestStaleSourceResponse(YES, 0, YES);
+        TestFailurePreservesCache([FixtureResponse status:503 object:@{@"error": @{@"status": @503}}], YES, @"HTTP failure");
+        TestFailurePreservesCache([FixtureResponse status:200 object:[@"{bad json" dataUsingEncoding:NSUTF8StringEncoding]], YES, @"Malformed JSON");
+        TestFailurePreservesCache([FixtureResponse status:200 object:@[]], YES, @"Unexpected JSON root");
+        TestFailurePreservesCache([FixtureResponse status:200 object:@{@"items": NSNull.null, @"total": @1}], YES, @"Malformed Spotify page");
+        TestFailurePreservesCache([FixtureResponse status:200 object:@{@"items": @[], @"total": @1}], YES, @"Inconsistent Spotify page");
+        TestFailurePreservesCache([FixtureResponse status:200 object:@{@"items": @[], @"total": @-1}], YES, @"Negative Spotify total");
+        TestFailurePreservesCache([FixtureResponse status:200 object:@{@"error": @6, @"message": @"User not found"}], NO, @"Last.fm API error");
+        TestFailurePreservesCache([FixtureResponse status:200 object:@{@"topalbums": NSNull.null}], NO, @"Malformed Last.fm page");
+        TestSharedRefresh(YES);
+        TestSharedRefresh(NO);
+        TestInvalidRefresh();
+        TestPKCE();
+        TestArtworkSaveFailure(YES);
+        TestArtworkSaveFailure(NO);
+        TestTokenExchangeSaveFailure();
+        TestRefreshSaveFailure();
+        printf("Provider fixtures: %lu assertions, %lu failures\n", (unsigned long)assertions, (unsigned long)failures);
+    }
+    return failures ? 1 : 0;
+}
