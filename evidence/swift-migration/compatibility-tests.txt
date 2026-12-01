@@ -1,0 +1,17 @@
+Retained compatibility suites: 2220 assertions; zero failures.
+
+providers: 495 assertions passed
+preferences: 290 assertions passed
+music-preferences: 191 assertions passed
+music-provider: 184 assertions passed
+music-image-cache: 127 assertions passed
+batch-preferences: 146 assertions passed
+source-cache: 119 assertions passed
+source-cache-review: 60 assertions passed
+renderer: 98 assertions passed
+batch-renderer: 75 assertions passed
+transitions: 81 assertions passed
+cache-renderer: 139 assertions passed
+legacy-settings-ui: 56 assertions passed
+legacy-music-ui: 38 assertions passed
+legacy-auth-ui: 121 assertions passed

@@ -1,0 +1,4 @@
+MusaicFM.saver: 1.5.0 (17), architectures arm64; strict ad-hoc signature valid; all license/credit files match; Swift settings controller=False; Music adapter=False; Automation entitlement=False
+MusaicFMPreferences.app: 1.5.0 (17), architectures arm64; strict ad-hoc signature valid; all license/credit files match; Swift settings controller=True; Music adapter=True; Automation entitlement=True
+Saver retains its Objective-C principal class and has no SwiftUI framework dependency.
+The packaged development archive is locally ad-hoc signed; no upload, notarization or release publication was performed for this PR.

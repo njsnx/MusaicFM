@@ -4,6 +4,11 @@ An album-art screensaver for **Apple Music, Spotify and Last.fm**, inspired by A
 
 **This is a maintained fork of [the original MusaicFM project](https://github.com/obrhoff/MusaicFM).** The original project and its contributors made this screensaver possible; this fork builds on their work with macOS 27 fixes and new features.
 
+The development branch introduces a SwiftUI companion with a typed Swift core,
+while retaining the tested AppKit renderer and installed settings format. See the
+[migration plan](docs/swift-migration-plan.md) and [migration verification](evidence/swift-migration/README.md).
+The published 1.5.0 download below remains the earlier release.
+
 ## What's changed
 
 - **macOS 27 fixes:** a standalone settings app, reliable settings handoff to the screensaver, and repairs to rendering, resizing and animation cleanup.

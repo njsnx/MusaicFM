@@ -74,6 +74,25 @@ For an already published version, `publish.sh` requires HEAD to equal the existi
 
 ## Run the regression suites
 
+For the Swift migration, run the complete local verification workflow:
+
+```sh
+./scripts/verify-swift-migration.sh
+```
+
+It builds Debug and Release, runs the Swift core package tests, preserves the
+existing compatibility suites and exercises the actual SwiftUI model/hosting
+controller with isolated settings and injected providers. Reports go under ignored
+`build/swift-migration/verification/`, leaving dated historical receipts untouched.
+The native harness requires macOS 27 and the selected Xcode toolchain. The pure core
+can also be checked separately with `swift test --package-path MusaicCore`.
+
+The companion uses Swift 6 checking and the local `MusaicCore` package. The native
+Objective-C harness entry points now link through the Swift driver so that they
+retain the current helper's Swift runtime and package dependencies. Legacy UI
+fixtures remain checks of the retained AppKit controller; the separate
+`tests/swift-companion-tests.sh` fixture checks the production SwiftUI controller.
+
 These commands run from the repository root. The native UI and renderer harnesses require the Debug products; the current UI link scripts use Apple Silicon build objects.
 
 ```sh
