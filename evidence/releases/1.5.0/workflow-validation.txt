@@ -1,0 +1,25 @@
+Release workflow validation, 1 December 2026
+
+Scope: current release scripts in an isolated temporary workspace; existing signed 1.5.0 ZIP and accepted Apple submission. No build, new submission, upload or published-asset replacement.
+
+PASS CASE: accepted archive through ASC resume
+Exit status: 0
+Apple ticket 25e26eca-f7cc-4a3a-a07d-f0fb58cb4f9b covers the archive, app and screensaver.
+Processing: <staging>/MusaicFM-macOS27/MusaicFMPreferences.app
+Processing: <staging>/MusaicFM-macOS27/MusaicFMPreferences.app
+The staple and validate action worked!
+Processing: <staging>/MusaicFM-macOS27/MusaicFMPreferences.app
+The validate action worked!
+Notarised MusaicFM-1.5.0-macOS27.zip (request 25e26eca-f7cc-4a3a-a07d-f0fb58cb4f9b)
+SHA-256 446f59f5e7a2ca438ec622f1deebecfcc0b61da5bae8d3c31061daafeead0107
+
+Generated cask SHA-256 matches the isolated final ZIP. Its bytes are not used to replace the published 1.5.0 archive.
+
+REJECTION CASE: valid ZIP structure with changed archive bytes
+Exit status: 1
+No accepted Apple ticket covers this ZIP (c46fcfaa39fc98868b1d63f2c56d53373d588c72c1a17be628e1abb28c13af49) and both bundle hashes.
+
+Changed archive rejected before stapling or generating distribution files.
+
+Shell syntax: bash -n scripts/build.sh scripts/package.sh scripts/notarize.sh scripts/publish.sh passed.
+Native app source was unchanged by this cleanup; previous native verification is retained separately.

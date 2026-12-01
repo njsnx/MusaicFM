@@ -2,6 +2,21 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 profile=${MUSAICFM_NOTARY_PROFILE:-MusaicFM}
+backend=${MUSAICFM_NOTARY_BACKEND:-notarytool}
+case "$backend" in
+  notarytool) ;;
+  asc)
+    if [[ "${1:-}" != --resume ]]; then
+      echo 'The asc backend resumes accepted submissions. Submit the signed ZIP with asc notarization submit --file build/MusaicFM-macOS27.zip --wait, then rerun with --resume.' >&2
+      exit 2
+    fi
+    command -v asc >/dev/null
+    ;;
+  *)
+    echo 'MUSAICFM_NOTARY_BACKEND must be notarytool or asc.' >&2
+    exit 2
+    ;;
+esac
 staging=$(mktemp -d)
 trap 'rm -rf "$staging"' EXIT
 archive=build/MusaicFM-macOS27.zip
@@ -22,13 +37,21 @@ app_hash=$(codesign -dvvv "$app" 2>&1 | sed -n 's/^CDHash=//p')
 zip_hash=$(shasum -a 256 "$archive" | cut -d' ' -f1)
 auth=(--keychain-profile "$profile")
 if [[ "${1:-}" == --resume ]]; then
-  xcrun notarytool history "${auth[@]}" -f json > "$staging/history.json"
-  python3 - "$staging/history.json" "${archive##*/}" > "$staging/ids" <<'PYTHON'
+  if [[ "$backend" == asc ]]; then
+    asc notarization list --output json > "$staging/history.json"
+  else
+    xcrun notarytool history "${auth[@]}" -f json > "$staging/history.json"
+  fi
+  python3 - "$staging/history.json" "${archive##*/}" "$backend" > "$staging/ids" <<'PYTHON'
 import json, sys
 with open(sys.argv[1]) as stream:
-    for item in json.load(stream)["history"]:
-        if item["status"] == "Accepted" and item["name"] == sys.argv[2]:
-            print(item["id"])
+    result = json.load(stream)
+items = result["history"] if sys.argv[3] == "notarytool" else [
+    dict(item["attributes"], id=item["id"]) for item in result["data"]
+]
+for item in items:
+    if item["status"] == "Accepted" and item["name"] == sys.argv[2]:
+        print(item["id"])
 PYTHON
 else
   xcrun notarytool submit "$archive" "${auth[@]}" --wait -f plist > "$staging/result.plist"
@@ -41,7 +64,20 @@ else
 fi
 matched=false
 while IFS= read -r request; do
-  xcrun notarytool log "$request" "$staging/log.json" "${auth[@]}"
+  if [[ "$backend" == asc ]]; then
+    python3 - "$request" "$staging/log.json" <<'PYTHON'
+import json, pathlib, subprocess, sys, urllib.request
+response = json.loads(subprocess.check_output([
+    "asc", "notarization", "log", "--id", sys.argv[1], "--output", "json"
+], text=True))
+url = response["data"]["attributes"]["developerLogUrl"]
+with urllib.request.urlopen(url, timeout=60) as stream:
+    log = json.load(stream)
+pathlib.Path(sys.argv[2]).write_text(json.dumps(log) + "\n")
+PYTHON
+  else
+    xcrun notarytool log "$request" "$staging/log.json" "${auth[@]}"
+  fi
   if python3 - "$staging/log.json" "$zip_hash" "$app_hash" "$saver_hash" <<'PYTHON'
 import json, sys
 with open(sys.argv[1]) as stream:

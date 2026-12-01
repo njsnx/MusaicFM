@@ -27,7 +27,10 @@ gh api "repos/$repo/commits/$revision" --silent
 # Reuse the published bytes on a retry so the cask always pins the downloadable ZIP.
 publish=false
 if gh release view "$tag" --repo "$repo" --json isDraft > "$scratch/existing.json" 2>/dev/null; then
-  [[ "$(gh api "repos/$repo/commits/$tag" --jq .sha)" == "$revision" ]]
+  if [[ "$(gh api "repos/$repo/commits/$tag" --jq .sha)" != "$revision" ]]; then
+    echo "Release $tag already belongs to a different commit. Use its tagged checkout to verify that release, or increment the version before publishing new work." >&2
+    exit 1
+  fi
   [[ "$(/usr/bin/plutil -extract isDraft raw "$scratch/existing.json")" == false ]]
   gh release download "$tag" --repo "$repo" -p "$asset" --dir "$scratch"
 else
