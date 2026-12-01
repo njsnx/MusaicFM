@@ -1,6 +1,10 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != --resume ) ]]; then
+  echo "Usage: $0 [--resume]" >&2
+  exit 2
+fi
 repo=njsnx/MusaicFM
 tap=njsnx/homebrew-tap
 version=$(awk '/MARKETING_VERSION =/ {gsub(/;/, "", $3); print $3}' MusaicFM.xcodeproj/project.pbxproj | sort -u)
@@ -27,17 +31,19 @@ if gh release view "$tag" --repo "$repo" --json isDraft > "$scratch/existing.jso
   [[ "$(/usr/bin/plutil -extract isDraft raw "$scratch/existing.json")" == false ]]
   gh release download "$tag" --repo "$repo" -p "$asset" --dir "$scratch"
 else
-  if [[ -z "${MUSAICFM_SIGN_IDENTITY:-}" ]]; then
-    identities=$(security find-identity -v -p codesigning | awk '/"Developer ID Application:/ {print $2}')
-    if [[ ! "$identities" =~ ^[[:xdigit:]]{40}$ ]]; then
-      echo 'Select a Developer ID Application identity with MUSAICFM_SIGN_IDENTITY.' >&2
-      exit 1
+  if [[ "${1:-}" != --resume ]]; then
+    if [[ -z "${MUSAICFM_SIGN_IDENTITY:-}" ]]; then
+      identities=$(security find-identity -v -p codesigning | awk '/"Developer ID Application:/ {print $2}')
+      if [[ ! "$identities" =~ ^[[:xdigit:]]{40}$ ]]; then
+        echo 'Select a Developer ID Application identity with MUSAICFM_SIGN_IDENTITY.' >&2
+        exit 1
+      fi
+      export MUSAICFM_SIGN_IDENTITY="$identities"
     fi
-    export MUSAICFM_SIGN_IDENTITY="$identities"
+    xcrun notarytool history --keychain-profile "${MUSAICFM_NOTARY_PROFILE:-MusaicFM}" >/dev/null
+    bash scripts/build.sh Release
   fi
-  xcrun notarytool history --keychain-profile "${MUSAICFM_NOTARY_PROFILE:-MusaicFM}" >/dev/null
-  bash scripts/build.sh Release
-  bash scripts/notarize.sh
+  bash scripts/notarize.sh "${1:-}"
   cp "$out/$asset" "$scratch/$asset"
   publish=true
 fi
@@ -45,9 +51,13 @@ ditto -x -k "$scratch/$asset" "$scratch/extracted"
 package="$scratch/extracted/MusaicFM-macOS27"
 for bundle in "$package/MusaicFM.saver" "$package/MusaicFMPreferences.app"; do
   [[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$bundle/Contents/Info.plist")" == "$version" ]]
-  codesign --verify --strict -R '=anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and notarized' "$bundle"
+  codesign --verify --strict -R '=anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' "$bundle"
   cmp LICENSE "$bundle/Contents/Resources/LICENSE"
 done
+xcrun stapler validate "$package/MusaicFMPreferences.app"
+if [[ "$publish" != true ]]; then
+  codesign --verify --check-notarization "$package/MusaicFM.saver"
+fi
 if [[ "$publish" == true ]]; then
   gh release create "$tag" "$scratch/$asset" --repo "$repo" --target "$revision" \
     --title "MusaicFM $version" --notes-file packaging/release-notes.md
