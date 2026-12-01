@@ -12,7 +12,9 @@ Tests inject provider responses and use private temporary settings and generated
 - `tests/apple-music-ui-tests.sh`: native controls, layout, playlist IDs, progress/cancellation, denied access, source changes, and window-close safety.
 - Existing provider, preferences, renderer and native preferences suites cover compatibility with Last.fm and Spotify and host snapshot loading.
 
-Exact final totals and logs will be recorded after the final build.
+Final feature-suite results: **149 provider + 127 cache + 191 Apple Music settings + 37 native Apple Music UI assertions**, all passing. Existing regression suites also pass: **469 Manager/provider + 290 base settings + 98 renderer assertions**. See the adjacent text reports. The two active-scan source/limit assertions failed before the selection-capture fix and passed after it.
+
+An isolated checkout of code commit `033ad26b9d490f882d21f8a77b8cbe2d52b0ebd7` built both Debug and Release products without warnings/errors. Its original native preferences suite passed **37 assertions**, and its Apple Music native suite passed **37 assertions**. Total across the eight suites: **1,398 assertions, zero failures**. The unpacked Release ZIP passes strict signature validation for both arm64 bundles; Music Automation entitlements are present only in the helper, and the provider class is absent from the saver. See [build-and-archive.txt](build-and-archive.txt). The locally signed archive is not notarized.
 
 ## Live laptop checks
 
@@ -22,7 +24,7 @@ The first read found 3,425 track IDs. It exposed Music's sparse `playedDate` res
 
 The live read-only probe samples at most five artworks, prioritizing cloud tracks. It records counts only; it never retains account names, playlist names, track IDs, titles, audio paths or audio content. A cloud track with no local audio location and readable artwork is a distinct acceptance check from merely seeing covers in Music.
 
-Real artwork export, all-source UI checks, and the actual system-host preview are pending desktop access. Generated fixture screenshots are not live Apple Music evidence.
+At 15:13 GMT, the desktop tool reported: “The Mac is locked and automatic unlock could not unlock it.” A request to unlock was sent; no subsequent live UI operation was attempted while waiting. Real artwork export, all-source UI checks, and the actual system-host preview remain pending desktop access. Generated fixture screenshots are not live Apple Music evidence.
 
 ## Scope of proof
 

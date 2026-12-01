@@ -1,0 +1,40 @@
+PASS Can create isolated fixture settings without personal defaults or Keychain
+PASS Native preferences controller and programmatic ScreenSaverView preview load without a nib crash
+PASS Native preview displays local artwork fixtures without provider requests
+PASS Preferences controller receives its window close lifecycle
+PASS Last.fm API-key control is visible, enabled, and wired to the native key editor
+PASS Last.fm API-key control fits its stack and preferences window after native layout
+PASS API-key editor uses secure input without showing the existing key in ordinary text controls
+PASS Cancelling the API-key editor neither saves credentials nor publishes screensaver settings
+PASS Row slider updates both settings and preview geometry
+PASS Delay slider updates the active preview timer without resetting typed settings
+PASS Source radio control updates the selected artwork source
+PASS Renderer exposes a completion-based artwork refresh for transactional save
+PASS Save waits for one artwork refresh instead of exporting stale cached data
+PASS Pending save keeps the window open and disables Save Settings
+PASS Pending save disables all source controls, including an authenticated Spotify source
+PASS Pending refresh does not replace the existing screensaver snapshot
+PASS Repeated Save actions cannot start concurrent refreshes
+PASS Failed artwork refresh preserves the window and restores editable controls
+PASS Failed save presents the actual actionable native error sheet
+PASS Failed refresh preserves the last exported screensaver snapshot
+PASS Save can be retried after a provider error
+PASS Successful refresh and persistence close the preferences window
+PASS Successful save exports the edited source, rows, and delay settings
+PASS Successful save exports the freshly returned artwork instead of stale preview metadata
+PASS Shared snapshot excludes Spotify credentials
+PASS Settings-only Save reuses a known same-source cache without requiring an offline provider refresh
+PASS Offline settings-only Save exports edited geometry while preserving owned cached artwork
+PASS Changing the source requires a fresh artwork result even when another source has cached artwork
+PASS Failed changed-source Save remains editable and preserves the prior source snapshot
+PASS Window close cancels authentication, pending debounce, and provider work
+PASS Window close stops the preview scheduler
+PASS Late refresh completion after close cannot persist settings or reopen the window
+PASS Authentication race fixture intercepts session start without opening a browser
+PASS Closing authentication clears its nonce, verifier, and active attempt state
+PASS A valid-looking browser callback arriving after close cannot exchange tokens or reopen UI
+PASS An active verified callback reaches the held PKCE token exchange
+PASS A token-success callback arriving after close cannot clear artwork or switch the selected source
+
+Preferences UI assertions: 37; failures: 0
+Evidence uses the actual native controller/nib and labelled local artwork fixtures. Provider refresh is held/injected; no live login, personal defaults, Keychain, or lock-screen host is exercised.
