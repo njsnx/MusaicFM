@@ -17,17 +17,7 @@ if [[ ! -f "$fixture_root/fixture-01.png" ]]; then
     "$output_root/generate-fixtures" "$fixture_root"
 fi
 ditto "$helper" "$test_app"
-python3 - "$link_list" "$output_root/TestObjects.LinkFileList" <<'PY'
-from pathlib import Path
-import sys
-source, target = map(Path, sys.argv[1:])
-target.write_text(''.join(line + '\n' for line in source.read_text().splitlines() if Path(line).name != 'main.o'))
-PY
-xcrun clang -fobjc-arc -fmodules -mmacosx-version-min=27.0 -framework AppKit -framework ScreenSaver \
-    -framework QuartzCore -framework CoreImage -framework WebKit -framework Security \
-    -framework AuthenticationServices -framework LocalAuthentication -framework ScriptingBridge \
-    -framework ImageIO -framework UniformTypeIdentifiers \
-    tests/apple-music-ui-tests.m -Xlinker -filelist -Xlinker "$output_root/TestObjects.LinkFileList" \
-    -o "$test_app/Contents/MacOS/MusaicFMPreferences"
+bash tests/link-native-harness.sh tests/apple-music-ui-tests.m "$link_list" \
+    "$test_app/Contents/MacOS/MusaicFMPreferences" "$output_root"
 "$test_app/Contents/MacOS/MusaicFMPreferences" "$settings_root" "$fixture_root" "$evidence_root" \
     | tee "$evidence_root/native-ui-tests.txt"
