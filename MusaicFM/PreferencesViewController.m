@@ -416,7 +416,7 @@ typedef NS_ENUM(NSInteger, MusaicFMSpotifyAuthenticationError) {
     self.appleMusicProgress.maxValue = MAX(1, total);
     self.appleMusicProgress.doubleValue = MIN(completed, total);
     if (!finished) self.appleMusicStatusLabel.stringValue = total ?
-        [NSString stringWithFormat:@"Reading artwork: %lu of %lu tracks…", (unsigned long)completed, (unsigned long)total] :
+        [NSString stringWithFormat:@"Reading artwork: %lu of %lu albums…", (unsigned long)completed, (unsigned long)total] :
         @"Reading your Music library…";
     else if (cancelled) self.appleMusicStatusLabel.stringValue = @"Scan cancelled. Your saved artwork is unchanged.";
     else if ([info[@"error"] isKindOfClass:NSError.class]) self.appleMusicStatusLabel.stringValue = [info[@"error"] localizedDescription];
