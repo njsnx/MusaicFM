@@ -7,8 +7,9 @@ scripting adapter and legacy persistence/Keychain remain deliberate compatibilit
 boundaries. This is not a claim that every source file has been rewritten in Swift.
 
 The verified application and test source is commit `aaff5b91660ee2af4fa0adcba23be1471d65cba0`.
-Subsequent documentation commits do not change that code. Exact source hashes and
-toolchain details are recorded in [verification.json](verification.json).
+Exact source hashes and toolchain details for that migration checkpoint are
+recorded in [verification.json](verification.json). The subsequent system Options
+launcher change has its own [implementation and verification receipt](../options-launcher/README.md).
 
 ## Results
 
@@ -35,8 +36,9 @@ change the published 1.5.0 ZIP, or update the Homebrew cask.
 
 The complete workflow passed. The Music orchestration fixtures were subsequently
 expanded and the affected companion suite rerun to its final 54-assertion result.
-No production source changed after those checks. Reports are retained here without
-rewriting the earlier release's evidence:
+Those reports describe the migration checkpoint above. Later production changes and
+their verification are recorded in the separate Options launcher receipt. Reports
+are retained here without rewriting the earlier release's evidence:
 
 - [Complete workflow result](workflow-results.txt)
 - [Swift core tests](swift-core-tests.txt)

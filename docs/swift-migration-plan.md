@@ -78,8 +78,9 @@ Link `MusaicCore` and the new Swift files into the companion target only. Keep t
 saver independent of SwiftUI and Music credentials. Use a narrowly scoped bridging
 header and the generated Swift interface for the application delegate.
 
-Keep the old AppKit controller as a compatibility regression reference and for the
-saver's in-process configuration path. Its tests are not evidence that the new
+Keep the old AppKit controller as a compatibility regression reference and for
+non-system-host configuration. Apple's saver host receives a small Options launcher
+sheet that opens the installed companion instead. Its tests are not evidence that the new
 SwiftUI interface works; add separate model/hosting acceptance for that interface.
 Update native fixture link scripts to handle Swift objects and package/runtime
 linkage, while still linking the exact current helper objects.
@@ -125,5 +126,6 @@ AppKit/ScreenSaver interfaces, fixtures and persisted contracts established here
 ## Completion record
 
 Implementation, test counts, screenshots and known limits are recorded under
-`evidence/swift-migration/` when verification is complete. Check the PR and that
-receipt for achieved status; this plan is the acceptance specification.
+`evidence/swift-migration/` when verification is complete. The later Options launcher
+has a separate receipt under `evidence/options-launcher/`. Check the PR and those
+receipts for achieved status; this plan is the acceptance specification.

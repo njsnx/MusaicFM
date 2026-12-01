@@ -1,0 +1,3 @@
+MusaicFM.saver: arm64; strict ad-hoc signature PASS; launcher class present; Music/SwiftUI controller and Automation entitlement present=False; licenses present.
+MusaicFMPreferences.app: arm64; strict ad-hoc signature PASS; launcher class present; Music/SwiftUI controller and Automation entitlement present=True; licenses present.
+No installed app/saver replacement, notarization, upload, release or Homebrew cask change was performed.

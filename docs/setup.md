@@ -10,6 +10,23 @@ Spotify tokens and an owned Last.fm key stay in the settings app's Keychain item
 
 Source results are reused for 15 minutes. **Refresh Artwork** bypasses that cache. Failed automatic requests have a 60-second retry delay; cancellation does not add a retry delay. Changing only the animation settings does not make old artwork count as freshly fetched.
 
+## Open settings from the system panel
+
+Development builds provide the standard configuration-sheet hook in Apple's
+screensaver host. When macOS exposes **Options** for MusaicFM, it opens a small
+sheet with **Open MusaicFM Settings** and **Done**. Open Settings launches the
+installed companion; selecting, previewing or querying the saver does not launch
+an app automatically. A failed launch leaves the sheet open with a retry message.
+
+Install both the saver and the companion. The launcher prefers the companion in
+`/Applications`, then your own `~/Applications`, then the registered application.
+It keeps Music access, credentials and settings editing in that normal app.
+
+The published 1.5.0 release predates this launcher. Actual Options visibility and
+launch permission in the macOS 27 system panel remain a separate acceptance check;
+the [launcher receipt](../evidence/options-launcher/README.md) records the current
+evidence. You can always open **MusaicFMPreferences** from Applications directly.
+
 ## Import older settings
 
 Choose **File → Import Existing Settings…** in the settings app and select the old `com.obrhoff.musaicfm.preferences.*.plist`. macOS may require choosing the file explicitly because the old screensaver container is protected. Readable non-container preferences migrate automatically. Import does not modify the original file.

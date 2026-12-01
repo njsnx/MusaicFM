@@ -1,0 +1,4 @@
+Repeat 1: 54 assertions; failures: 0
+Repeat 2: 54 assertions; failures: 0
+Each repeat used the production model and hosting controller with isolated fixture data.
+The close regression waits for a new active source request before exercising cancellation.
