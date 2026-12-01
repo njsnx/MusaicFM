@@ -1,0 +1,4 @@
+PASS all six Apple Music modes: secure archive/shared snapshot, private labels/credentials and Spotify sign-out isolation
+PASS legacy optional defaults, mode reservation, malformed metadata and selection limits
+PASS source identity, ownership changes and cross-provider sign-out boundaries
+PASS 191 Apple Music preferences assertions; real defaults/Keychain/Music/network calls: 0

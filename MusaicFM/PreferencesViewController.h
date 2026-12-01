@@ -10,5 +10,10 @@
 
 @interface PreferencesViewController : NSWindowController
 - (void)reloadSettings;
+- (IBAction)appleMusicSourceChanged:(id)sender;
+- (IBAction)appleMusicPlaylistChanged:(id)sender;
+- (IBAction)appleMusicLimitChanged:(id)sender;
+- (IBAction)refreshAppleMusic:(id)sender;
+- (IBAction)cancelAppleMusic:(id)sender;
 
 @end

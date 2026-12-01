@@ -1,0 +1,25 @@
+Release ZIP package validation
+Source: code commit 3d571e1 (4ea4cde plus the tested progress-label adjustment).
+Archive SHA-256: b728f02877378b340b572065fa997cef512a67f1e4cbc5db790f813c9a75861e
+PASS MusaicFMPreferences.app extracted strict code signature
+PASS MusaicFMPreferences.app reader boundary (AppleMusicLibrary present)
+PASS MusaicFMPreferences.app scripting bridge boundary (helper only)
+  SBApplication class reference: True
+  Bundle identifier: com.obrhoff.MusaicFMPreferences
+  Signing: ad hoc
+PASS Helper signed entitlements match source entitlement file
+PASS Helper Apple Events automation entitlement enabled
+PASS Helper Music scripting target is read-only library group
+PASS Helper packaged Music/Apple Events usage text present
+  Apple Events usage: MusaicFM reads your Music library and album artwork to build your screensaver.
+PASS Helper signature enables Hardened Runtime
+PASS MusaicFM.saver extracted strict code signature
+PASS MusaicFM.saver reader boundary (AppleMusicLibrary absent)
+PASS MusaicFM.saver scripting bridge boundary (not linked)
+  SBApplication class reference: False
+  Bundle identifier: com.obrhoff.MusaicFM
+  Signing: ad hoc
+PASS Saver has no Apple Events automation or scripting-target entitlement
+Result: PASS
+Scope: archive extraction, signature, binary-link boundary, Info.plist and signed-entitlement checks only; no live Music permission or system-host acceptance claimed.
+Distribution: locally ad-hoc signed validation artifact; no Developer ID/notarization claim.

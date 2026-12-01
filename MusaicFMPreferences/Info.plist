@@ -28,5 +28,7 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>MusaicFM reads your Music library and album artwork to build your screensaver.</string>
 </dict>
 </plist>

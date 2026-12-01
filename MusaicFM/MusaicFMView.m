@@ -19,6 +19,8 @@
 #import "Preferences.h"
 #import "NSBundle+Bundle.h"
 
+NSString *const MusaicFMArtworkRefreshProgressNotification = @"com.obrhoff.MusaicFM.artworkRefreshProgress";
+
 @interface MusaicFMView () <NSCollectionViewDataSource>
 @property (nonatomic, copy) NSArray<Artwork *> *currentItems;
 @property (nonatomic, copy) NSArray<Artwork *> *totalItems;
@@ -31,6 +33,9 @@
 @property (nonatomic, assign) NSUInteger imageGeneration;
 @property (nonatomic, assign) NSUInteger fetchGeneration;
 @property (nonatomic, copy) void (^refreshCompletion)(NSArray *artworks, NSError *error);
+@property (nonatomic) BOOL appleMusicRefreshActive;
+@property (nonatomic) NSUInteger appleMusicCompleted;
+@property (nonatomic) NSUInteger appleMusicTotal;
 @property (nonatomic, assign) NSRect appliedBounds;
 @property (nonatomic, assign) NSInteger appliedRows;
 @property (nonatomic, strong) NSHashTable<MusaicItem *> *configuredItems;
@@ -256,6 +261,35 @@
     [self refreshArtworkWithCompletion:nil];
 }
 
+- (void)publishAppleMusicProgressForGeneration:(NSUInteger)generation finished:(BOOL)finished cancelled:(BOOL)cancelled error:(NSError *)error
+{
+    if (self.fetchGeneration != generation) return;
+    NSMutableDictionary *info = [@{@"completed": @(self.appleMusicCompleted), @"total": @(self.appleMusicTotal),
+                                  @"finished": @(finished), @"cancelled": @(cancelled), @"generation": @(generation)} mutableCopy];
+    if (error) info[@"error"] = error;
+    [NSNotificationCenter.defaultCenter postNotificationName:MusaicFMArtworkRefreshProgressNotification object:self
+        userInfo:info];
+}
+
+- (void)cancelArtworkRefresh
+{
+    if (!NSThread.isMainThread) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf cancelArtworkRefresh]; });
+        return;
+    }
+    NSUInteger generation = ++self.fetchGeneration;
+    BOOL musicWasActive = self.appleMusicRefreshActive;
+    self.appleMusicRefreshActive = NO;
+    void (^completion)(NSArray *, NSError *) = self.refreshCompletion;
+    self.refreshCompletion = nil;
+    [self.manager cancelAllRequests];
+    if (completion) completion(nil, [self refreshCancellationError]);
+    // Completion may start a replacement scan. Never let this terminal event
+    // hide the replacement's progress or alter its metadata operation.
+    if (musicWasActive) [self publishAppleMusicProgressForGeneration:generation finished:YES cancelled:YES error:nil];
+}
+
 - (NSError *)refreshCancellationError
 {
     return [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorCancelled
@@ -282,6 +316,7 @@
         return;
     }
     NSUInteger generation = ++self.fetchGeneration;
+    self.appleMusicRefreshActive = NO;
     void (^previous)(NSArray *, NSError *) = self.refreshCompletion;
     self.refreshCompletion = nil;
     [self.manager cancelAllRequests];
@@ -330,6 +365,34 @@
         case PreferencesModeSpotifyUser: [self.manager performSpotifyUserAlbums:done andFailure:failure]; break;
         case PreferencesModeSpotifyReleases: [self.manager performSpotifyReleases:done andFailure:failure]; break;
         case PreferencesModeSpotifyLikedSongs: [self.manager performSpotifyLikedSongs:done andFailure:failure]; break;
+        case PreferencesModeAppleMusicLibrary:
+        case PreferencesModeAppleMusicFavouriteAlbums:
+        case PreferencesModeAppleMusicFavouriteSongs:
+        case PreferencesModeAppleMusicPlaylist:
+        case PreferencesModeAppleMusicRecentlyAdded:
+        case PreferencesModeAppleMusicRecentlyPlayed: {
+            self.appleMusicRefreshActive = YES;
+            self.appleMusicCompleted = 0; self.appleMusicTotal = 0;
+            void (^publish)(BOOL, NSError *) = ^(BOOL finished, NSError *error) {
+                typeof(self) strongSelf = weakSelf;
+                if (!strongSelf.renderingActive || strongSelf.fetchGeneration != generation) return;
+                if (finished) strongSelf.appleMusicRefreshActive = NO;
+                [strongSelf publishAppleMusicProgressForGeneration:generation finished:finished cancelled:NO error:error];
+            };
+            publish(NO, nil);
+            [self.manager performAppleMusicLibraryWithProgress:^(NSUInteger completed, NSUInteger total) {
+                typeof(self) strongSelf = weakSelf;
+                if (!strongSelf.renderingActive || strongSelf.fetchGeneration != generation) return;
+                strongSelf.appleMusicCompleted = completed; strongSelf.appleMusicTotal = total; publish(NO, nil);
+            } completion:^(NSArray *artworks) {
+                publish(YES, nil); done(artworks);
+            } andFailure:^(NSError *error) {
+                NSError *failureError = error ?: [NSError errorWithDomain:@"com.obrhoff.MusaicFM.Renderer" code:1
+                    userInfo:@{NSLocalizedDescriptionKey: @"Apple Music artwork could not be loaded."}];
+                publish(YES, failureError); failure(failureError);
+            }];
+            break;
+        }
         default: failure([NSError errorWithDomain:@"com.obrhoff.MusaicFM.Renderer" code:2
             userInfo:@{NSLocalizedDescriptionKey: @"Choose a music source in MusaicFM Settings."}]); break;
     }

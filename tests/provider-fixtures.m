@@ -3,6 +3,7 @@
 #import "Parser.h"
 #import "Artwork.h"
 #import "Factory.h"
+#import <objc/runtime.h>
 
 // Deliberately do not link Constants.m or Preferences.m: fixtures must never use
 // upstream credentials, local user defaults or the network.
@@ -16,12 +17,14 @@ static NSUInteger saveCount;
 static NSUInteger clearCount;
 static NSError *fixturePersistenceError;
 static void (^fixtureSaveInspector)(Preferences *);
+static BOOL fixtureScreenSaverHost;
+static BOOL fixtureUsesSharedSnapshot;
 @implementation Preferences
 + (BOOL)supportsSecureCoding { return YES; }
 + (Preferences *)preferences { return fixturePreferences; }
 + (NSURL *)sharedSnapshotURL { return nil; }
-+ (BOOL)isScreenSaverHost { return NO; }
-- (BOOL)usesSharedSnapshot { return NO; }
++ (BOOL)isScreenSaverHost { return fixtureScreenSaverHost; }
+- (BOOL)usesSharedSnapshot { return fixtureUsesSharedSnapshot; }
 - (NSError *)lastPersistenceError { return fixturePersistenceError; }
 - (void)synchronize { [self save:nil]; }
 - (BOOL)save:(NSError **)error {
@@ -46,6 +49,11 @@ static void (^fixtureSaveInspector)(Preferences *);
 - (NSString *)selectedSourceIdentifier {
     if (self.mode == PreferencesModeLastFmUser) return [NSString stringWithFormat:@"lastfm:user:%@:%ld", self.lastfmUser, (long)self.lastfmWeekly];
     if (self.mode == PreferencesModeTag) return [NSString stringWithFormat:@"lastfm:tag:%@", self.lastfmTag];
+    if (self.mode >= PreferencesModeAppleMusicLibrary && self.mode <= PreferencesModeAppleMusicRecentlyPlayed) {
+        NSString *playlist = self.mode == PreferencesModeAppleMusicPlaylist ? self.appleMusicPlaylistID ?: @"" : @"";
+        return [NSString stringWithFormat:@"applemusic:%lu:%@:%@:%ld", (unsigned long)self.mode,
+                self.appleMusicLibraryID ?: @"", playlist, (long)self.appleMusicLimit];
+    }
     return [NSString stringWithFormat:@"spotify:%lu", (unsigned long)self.mode];
 }
 - (BOOL)importLegacySettingsFromURL:(NSURL *)url error:(NSError **)error {
@@ -59,12 +67,58 @@ static void (^fixtureSaveInspector)(Preferences *);
     self.spotifyRefresh = nil;
     self.spotifyUsesPKCE = NO;
 }
-- (void)clear { self.spotifyToken = nil; self.spotifyRefresh = nil; self.spotifyCode = nil; self.artworks = nil; }
+- (void)clear {
+    BOOL spotifyMode = self.mode >= PreferencesModeSpotifyUser && self.mode <= PreferencesModeSpotifyLikedSongs;
+    if (spotifyMode || [self.artworkSourceIdentifier hasPrefix:@"spotify:"]) {
+        self.artworks = @[];
+        self.artworkSourceIdentifier = nil;
+    }
+    [self clearSpotifyCredentials];
+    if (spotifyMode) self.mode = PreferencesModeLastFmUser;
+}
 - (instancetype)initWithCoder:(NSCoder *)coder { return [self init]; }
 - (void)encodeWithCoder:(NSCoder *)coder { }
 @end
 
+// This class intentionally shares the helper provider's runtime name. The real
+// Apple Music implementation is not linked, so no Music framework, events,
+// library, image cache or authorization can be touched by these fixtures.
+@interface AppleMusicLibrary : NSObject
+@property (nonatomic, strong) Preferences *preferences;
+@property (nonatomic, copy) NSString *libraryIdentifier;
+@property (nonatomic, copy) void (^fixtureProgress)(NSUInteger, NSUInteger);
+@property (nonatomic, copy) void (^fixtureCompletion)(NSArray *, NSError *);
+@property (nonatomic) BOOL cancelled;
+- (instancetype)initWithPreferences:(Preferences *)preferences;
+- (void)fetchArtworkWithProgress:(void (^)(NSUInteger, NSUInteger))progress completion:(void (^)(NSArray *, NSError *))completion;
+- (void)cancel;
+@end
+
+static AppleMusicLibrary *lastMusicProvider;
+static NSUInteger musicInitializations;
+static NSUInteger musicFetches;
+static NSUInteger musicCancellations;
+
+@implementation AppleMusicLibrary
+- (instancetype)initWithPreferences:(Preferences *)preferences {
+    if ((self = [super init])) {
+        self.preferences = preferences;
+        self.libraryIdentifier = @"actual-fixture-library";
+        musicInitializations++;
+        lastMusicProvider = self;
+    }
+    return self;
+}
+- (void)fetchArtworkWithProgress:(void (^)(NSUInteger, NSUInteger))progress completion:(void (^)(NSArray *, NSError *))completion {
+    self.fixtureProgress = progress;
+    self.fixtureCompletion = completion;
+    musicFetches++;
+}
+- (void)cancel { self.cancelled = YES; musicCancellations++; }
+@end
+
 @interface Manager (FixtureAccess)
++ (Class)appleMusicLibraryClass;
 - (instancetype)initWithSession:(NSURLSession *)session preferences:(Preferences *)preferences;
 - (void)performSpotifyToken:(NSString *)code codeVerifier:(NSString *)verifier completionHandler:(dispatch_block_t)completion andFailure:(void (^)(NSError *error))failure;
 - (void)performSpotifyTokenRequest:(NSArray *)requests withCompletionHandler:(void (^)(NSArray *responses))completion andFailure:(void (^)(NSError *error))failure;
@@ -185,10 +239,20 @@ static Manager *NewManager(NSURLSession **session) {
     fixturePreferences.lastfmTag = @"fixture-tag";
     fixturePreferences.artworks = @[];
     fixturePreferences.artworkSourceIdentifier = @"fixture-old-owner";
+    fixturePreferences.appleMusicLibraryID = @"requested-fixture-library";
+    fixturePreferences.appleMusicPlaylistID = @"fixture-playlist";
+    fixturePreferences.appleMusicPlaylistName = @"Fixture playlist";
+    fixturePreferences.appleMusicLimit = 5000;
     saveCount = 0;
     clearCount = 0;
     fixturePersistenceError = nil;
     fixtureSaveInspector = nil;
+    fixtureScreenSaverHost = NO;
+    fixtureUsesSharedSnapshot = NO;
+    lastMusicProvider = nil;
+    musicInitializations = 0;
+    musicFetches = 0;
+    musicCancellations = 0;
     NSURLSessionConfiguration *configuration = NSURLSessionConfiguration.ephemeralSessionConfiguration;
     configuration.protocolClasses = @[FixtureProtocol.class];
     *session = [NSURLSession sessionWithConfiguration:configuration delegate:nil delegateQueue:NSOperationQueue.mainQueue];
@@ -661,6 +725,219 @@ static void TestRefreshSaveFailure(void) {
     [session invalidateAndCancel];
 }
 
+static NSArray *MusicArtwork(void) {
+    Artwork *artwork = [Artwork new];
+    artwork.album = @"Fixture Music album";
+    artwork.artist = @"Fixture artist";
+    artwork.artworkUrl = [NSURL URLWithString:@"file:///fixture/artwork/generation/cover.png"];
+    return @[artwork];
+}
+
+static Manager *NewMusicManager(NSURLSession **session) {
+    Manager *manager = NewManager(session);
+    fixturePreferences.mode = PreferencesModeAppleMusicLibrary;
+    fixturePreferences.artworks = LastGood();
+    fixtureHandler = ^FixtureResponse *(NSURLRequest *request) {
+        Check(NO, @"Apple Music integration does not issue provider HTTP requests");
+        return [FixtureResponse status:500 object:@{}];
+    };
+    return manager;
+}
+
+static void TestMusicModesAndProgress(void) {
+    for (NSNumber *mode in @[@(PreferencesModeAppleMusicLibrary), @(PreferencesModeAppleMusicFavouriteAlbums),
+                            @(PreferencesModeAppleMusicFavouriteSongs), @(PreferencesModeAppleMusicPlaylist),
+                            @(PreferencesModeAppleMusicRecentlyAdded), @(PreferencesModeAppleMusicRecentlyPlayed)]) {
+        NSURLSession *session;
+        Manager *manager = NewMusicManager(&session);
+        fixturePreferences.mode = mode.unsignedIntegerValue;
+        __block NSUInteger callbacks = 0, successes = 0, progressCount = 0;
+        __block NSArray *result;
+        fixtureSaveInspector = ^(Preferences *preferences) {
+            Check([preferences.appleMusicLibraryID isEqual:@"actual-fixture-library"], @"discovered Music library identity is assigned before persistence");
+            Check([preferences.artworkSourceIdentifier isEqual:preferences.selectedSourceIdentifier], @"Music cache provenance uses the discovered library and requested selection");
+        };
+        [manager performAppleMusicLibraryWithProgress:^(NSUInteger completed, NSUInteger total) {
+            progressCount++;
+            Check(NSThread.isMainThread && completed == 2 && total == 10, @"Music progress reaches the main thread with its counts preserved");
+        } completion:^(NSArray *items) {
+            callbacks++; successes++; result = items;
+            Check(NSThread.isMainThread, @"Music success reaches the main thread");
+        } andFailure:^(NSError *error) { callbacks++; Check(NO, @"valid fixture Music scan succeeds"); }];
+        Check(musicInitializations == 1 && musicFetches == 1 && lastMusicProvider.preferences == fixturePreferences,
+              @"every Apple Music selection dispatches one helper-only provider with current preferences");
+        AppleMusicLibrary *provider = lastMusicProvider;
+        NSArray *artworks = MusicArtwork();
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            provider.fixtureProgress(2, 10);
+            provider.fixtureCompletion(artworks, nil);
+        });
+        Check(WaitFor(^BOOL{ return callbacks == 1; }), @"Music background scan completes");
+        Check(successes == 1 && result == artworks && progressCount == 1 && saveCount == 1,
+              @"Music success publishes one artwork snapshot and completes once");
+        Check(fixturePreferences.artworks == artworks && [fixturePreferences.appleMusicLibraryID isEqual:@"actual-fixture-library"],
+              @"Music success replaces the cached artwork and library identity");
+        provider.fixtureProgress(2, 10);
+        provider.fixtureCompletion(artworks, nil);
+        provider.fixtureCompletion(nil, PersistenceError());
+        Drain();
+        Check(callbacks == 1 && progressCount == 1 && saveCount == 1,
+              @"duplicate completion and late Music progress cannot publish or notify twice");
+        [session invalidateAndCancel];
+    }
+}
+
+static Class MissingMusicProvider(id self, SEL selector) { return Nil; }
+
+static void TestMusicUnavailableAndHostGuards(void) {
+    for (NSUInteger kind = 0; kind < 3; kind++) {
+        NSURLSession *session;
+        Manager *manager = NewMusicManager(&session);
+        fixtureScreenSaverHost = kind == 0;
+        fixtureUsesSharedSnapshot = kind == 1;
+        Method factory = class_getClassMethod(Manager.class, @selector(appleMusicLibraryClass));
+        Check(factory != NULL, @"Music runtime factory is discoverable for absent-helper testing");
+        IMP original = kind == 2 && factory ? method_setImplementation(factory, (IMP)MissingMusicProvider) : NULL;
+        __block NSUInteger callbacks = 0, successes = 0;
+        __block NSError *failure;
+        [manager performAppleMusicLibraryWithProgress:nil completion:^(NSArray *items) { callbacks++; successes++; }
+            andFailure:^(NSError *error) { callbacks++; failure = error; Check(NSThread.isMainThread, @"unavailable Music failure is delivered on main"); }];
+        if (original) method_setImplementation(factory, original);
+        Check(callbacks == 1 && successes == 0 && failure.localizedDescription.length > 0,
+              @"host, read-only snapshot and unavailable helper each fail once with an actionable error");
+        Check(musicInitializations == 0 && musicFetches == 0 && saveCount == 0,
+              @"host guards and absent provider never construct Music or overwrite artwork");
+        [session invalidateAndCancel];
+    }
+    NSURLSession *session;
+    Manager *manager = NewMusicManager(&session);
+    fixturePreferences.mode = PreferencesModeSpotifyArtists;
+    __block NSUInteger callbacks = 0;
+    [manager performAppleMusicLibraryWithProgress:nil completion:^(NSArray *items) { callbacks++; Check(NO, @"reserved mode cannot scan Music"); }
+        andFailure:^(NSError *error) { callbacks++; Check(error.localizedDescription.length > 0, @"reserved mode supplies an error"); }];
+    Check(callbacks == 1 && musicInitializations == 0 && saveCount == 0, @"legacy reserved mode 5 is not reinterpreted as Apple Music");
+    [session invalidateAndCancel];
+}
+
+static void TestMusicStaleSelection(NSUInteger field) {
+    NSURLSession *session;
+    Manager *manager = NewMusicManager(&session);
+    fixturePreferences.mode = PreferencesModeAppleMusicPlaylist;
+    NSArray *cached = fixturePreferences.artworks;
+    NSString *owner = fixturePreferences.artworkSourceIdentifier;
+    __block NSUInteger callbacks = 0, progress = 0;
+    [manager performAppleMusicLibraryWithProgress:^(NSUInteger completed, NSUInteger total) { progress++; }
+        completion:^(NSArray *items) { callbacks++; } andFailure:^(NSError *error) { callbacks++; }];
+    AppleMusicLibrary *old = lastMusicProvider;
+    if (field == 0) fixturePreferences.mode = PreferencesModeLastFmUser;
+    if (field == 1) fixturePreferences.appleMusicLibraryID = @"different-requested-library";
+    if (field == 2) fixturePreferences.appleMusicPlaylistID = @"different-playlist";
+    if (field == 3) fixturePreferences.appleMusicLimit = 25;
+    NSString *selectedLibrary = fixturePreferences.appleMusicLibraryID;
+    old.fixtureProgress(1, 2);
+    old.fixtureCompletion(MusicArtwork(), nil);
+    old.fixtureCompletion(nil, PersistenceError());
+    Drain();
+    Check(callbacks == 0 && progress == 0 && saveCount == 0, @"obsolete Music selection cannot deliver progress, completion or persistence");
+    Check(fixturePreferences.artworks == cached && [fixturePreferences.artworkSourceIdentifier isEqual:owner] &&
+          [fixturePreferences.appleMusicLibraryID isEqual:selectedLibrary], @"obsolete Music scan preserves the selected library and prior cache owner");
+    fixturePreferences.mode = PreferencesModeAppleMusicPlaylist;
+    [manager performAppleMusicLibraryWithProgress:nil completion:^(NSArray *items) { callbacks++; }
+        andFailure:^(NSError *error) { callbacks++; Check(NO, @"new Music request after a stale result succeeds"); }];
+    Check(lastMusicProvider != old && old.cancelled, @"new Music scan cancels the obsolete provider instance");
+    lastMusicProvider.fixtureCompletion(MusicArtwork(), nil);
+    Check(callbacks == 1 && saveCount == 1, @"current Music request can publish after an obsolete result was ignored");
+    [session invalidateAndCancel];
+}
+
+static void TestMusicCancellationAndReplacement(void) {
+    NSURLSession *session;
+    Manager *manager = NewMusicManager(&session);
+    NSArray *cached = fixturePreferences.artworks;
+    __block NSUInteger callbacks = 0, progress = 0;
+    void (^done)(NSArray *) = ^(NSArray *items) { callbacks++; };
+    void (^failed)(NSError *) = ^(NSError *error) { callbacks++; };
+    [manager performAppleMusicLibraryWithProgress:^(NSUInteger completed, NSUInteger total) { progress++; }
+        completion:done andFailure:failed];
+    AppleMusicLibrary *cancelled = lastMusicProvider;
+    [manager cancelAllRequests];
+    cancelled.fixtureProgress(1, 2);
+    cancelled.fixtureCompletion(MusicArtwork(), nil);
+    cancelled.fixtureCompletion(nil, PersistenceError());
+    Drain();
+    Check(cancelled.cancelled && musicCancellations >= 1, @"Manager cancellation reaches its active Music provider");
+    Check(callbacks == 0 && progress == 0 && saveCount == 0 && fixturePreferences.artworks == cached,
+          @"cancelled Music work cannot deliver or persist late results");
+    [manager performAppleMusicLibraryWithProgress:nil completion:done andFailure:failed];
+    AppleMusicLibrary *replaced = lastMusicProvider;
+    [manager performAppleMusicLibraryWithProgress:nil completion:done andFailure:failed];
+    AppleMusicLibrary *current = lastMusicProvider;
+    Check(current != replaced && replaced.cancelled, @"same-selection refresh replaces and cancels the previous scan");
+    replaced.fixtureCompletion(MusicArtwork(), nil);
+    current.fixtureCompletion(MusicArtwork(), nil);
+    Check(callbacks == 1 && saveCount == 1, @"only the current same-selection Music operation can publish");
+    [session invalidateAndCancel];
+}
+
+static void TestMusicFailureAndPersistence(void) {
+    for (NSNumber *persistence in @[@NO, @YES]) {
+        NSURLSession *session;
+        Manager *manager = NewMusicManager(&session);
+        NSArray *cached = fixturePreferences.artworks;
+        NSString *owner = fixturePreferences.artworkSourceIdentifier;
+        NSString *library = fixturePreferences.appleMusicLibraryID;
+        NSError *expected = PersistenceError();
+        if (persistence.boolValue) fixturePersistenceError = expected;
+        __block NSUInteger callbacks = 0, successes = 0;
+        __block NSError *failure;
+        [manager performAppleMusicLibraryWithProgress:nil completion:^(NSArray *items) { callbacks++; successes++; }
+            andFailure:^(NSError *error) { callbacks++; failure = error; }];
+        lastMusicProvider.fixtureCompletion(persistence.boolValue ? MusicArtwork() : nil, persistence.boolValue ? nil : expected);
+        Check(callbacks == 1 && successes == 0 && failure == expected, @"Music provider and persistence failures reach only one failure callback");
+        Check(fixturePreferences.artworks == cached && [fixturePreferences.artworkSourceIdentifier isEqual:owner] &&
+              [fixturePreferences.appleMusicLibraryID isEqual:library], @"Music failure restores previous artwork, library identity and provenance");
+        Check(saveCount == (persistence.boolValue ? 1 : 0), @"Music failures do not repeatedly write snapshots");
+        [session invalidateAndCancel];
+    }
+}
+
+static void TestMusicMalformedResults(void) {
+    Artwork *stringURL = [Artwork new]; stringURL.artworkUrl = (id)@"file:///fixture/bad.png";
+    Artwork *remoteURL = [Artwork new]; remoteURL.artworkUrl = [NSURL URLWithString:@"https://images.test/not-local.png"];
+    Artwork *missingURL = [Artwork new];
+    NSMutableArray *oversized = [NSMutableArray arrayWithCapacity:5001];
+    for (NSUInteger i = 0; i < 5001; i++) [oversized addObject:MusicArtwork().firstObject];
+    for (id malformed in @[NSNull.null, @[@"unexpected"], @[stringURL], @[remoteURL], @[missingURL], oversized]) {
+        NSURLSession *session;
+        Manager *manager = NewMusicManager(&session);
+        NSArray *cached = fixturePreferences.artworks;
+        __block NSUInteger callbacks = 0, successes = 0;
+        [manager performAppleMusicLibraryWithProgress:nil completion:^(NSArray *items) { callbacks++; successes++; }
+            andFailure:^(NSError *error) { callbacks++; Check(error.localizedDescription.length > 0, @"malformed Music snapshot supplies an error"); }];
+        @try { lastMusicProvider.fixtureCompletion(malformed, nil); }
+        @catch (NSException *exception) { Check(NO, @"malformed Music snapshot is rejected without throwing"); }
+        Check(callbacks == 1 && successes == 0 && saveCount == 0 && fixturePreferences.artworks == cached,
+              @"malformed Music data cannot replace the last-good snapshot");
+        [session invalidateAndCancel];
+    }
+    NSURLSession *session;
+    Manager *manager = NewMusicManager(&session);
+    __block NSUInteger callbacks = 0, successes = 0;
+    [manager performAppleMusicLibraryWithProgress:nil completion:^(NSArray *items) { callbacks++; successes++; }
+        andFailure:^(NSError *error) { callbacks++; Check(error != nil, @"missing Music library identity supplies an error"); }];
+    lastMusicProvider.libraryIdentifier = nil;
+    lastMusicProvider.fixtureCompletion(MusicArtwork(), nil);
+    Check(callbacks == 1 && successes == 0 && saveCount == 0, @"Music cannot publish artwork without a discovered library identity");
+    [session invalidateAndCancel];
+    manager = NewMusicManager(&session);
+    callbacks = 0;
+    [manager performAppleMusicLibraryWithProgress:nil completion:^(NSArray *items) { callbacks++; Check(items.count == 0, @"valid empty Music library remains empty"); }
+        andFailure:^(NSError *error) { callbacks++; Check(NO, @"valid empty Music scan succeeds"); }];
+    lastMusicProvider.fixtureCompletion(@[], nil);
+    Check(callbacks == 1 && saveCount == 1 && fixturePreferences.artworks.count == 0, @"valid empty Music library completes once and publishes intentionally empty artwork");
+    [session invalidateAndCancel];
+}
+
 static void TestParsingAndArchive(void) {
     NSDictionary *album = Album(1);
     NSArray *artworks = [Parser parseSpotifyItems:@[album, album, NSNull.null, @"unexpected", @{}, @{@"images": NSNull.null}, @{@"images": @[@{@"url": NSNull.null}]}]];
@@ -731,6 +1008,12 @@ int main(void) {
         TestArtworkSaveFailure(NO);
         TestTokenExchangeSaveFailure();
         TestRefreshSaveFailure();
+        TestMusicModesAndProgress();
+        TestMusicUnavailableAndHostGuards();
+        for (NSUInteger field = 0; field < 4; field++) TestMusicStaleSelection(field);
+        TestMusicCancellationAndReplacement();
+        TestMusicFailureAndPersistence();
+        TestMusicMalformedResults();
         printf("Provider fixtures: %lu assertions, %lu failures\n", (unsigned long)assertions, (unsigned long)failures);
     }
     return failures ? 1 : 0;

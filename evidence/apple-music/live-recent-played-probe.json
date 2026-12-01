@@ -1,0 +1,29 @@
+{
+  "playlists" : 35,
+  "cloudTracks" : 3197,
+  "readableArtworkWithoutLocalAudio" : 0,
+  "tracks" : 3425,
+  "audioLocationUnknownSamples" : 5,
+  "readableArtworkSamples" : 5,
+  "albums" : 46,
+  "queryMode" : 11,
+  "succeeded" : 1,
+  "artworkSamples" : 5,
+  "cloudSamplesWithoutLocalAudio" : 0,
+  "selectedTracks" : 399,
+  "sourceQuery" : {
+    "valueCount" : 36,
+    "eventErrorCode" : 0,
+    "dateValueCount" : 1193,
+    "getterBatches" : 24,
+    "fallbackReads" : 1232,
+    "dateIDCount" : 1232,
+    "queryMode" : 11,
+    "collectionType" : "SBElementArray",
+    "elapsedMs" : 31228.331000000253,
+    "stage" : "values.persistentID",
+    "filteredCollectionType" : "SBElementArray",
+    "getterStrategy" : "arrayByApplyingSelector",
+    "batchElapsedMs" : 8.3286249991942896
+  }
+}

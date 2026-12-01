@@ -1,0 +1,187 @@
+PASS Generated a synthetic fixture image in memory
+PASS Fetch completion is delivered on main
+PASS Fetch reaches a terminal completion
+PASS Mode 6 succeeds
+PASS Mode 6 applies its own favorite filter
+PASS Only selected-playlist mode forwards the playlist identifier
+PASS Provider does not mutate preferences or publish source/library provenance
+PASS Successful fetch exposes verified library identity
+PASS Returned artwork exists as a cached local file
+PASS Returned artwork exists as a cached local file
+PASS Returned artwork exists as a cached local file
+PASS Fetch completion is delivered on main
+PASS Fetch reaches a terminal completion
+PASS Mode 7 succeeds
+PASS Mode 7 applies its own favorite filter
+PASS Only selected-playlist mode forwards the playlist identifier
+PASS Provider does not mutate preferences or publish source/library provenance
+PASS Successful fetch exposes verified library identity
+PASS Returned artwork exists as a cached local file
+PASS Fetch completion is delivered on main
+PASS Fetch reaches a terminal completion
+PASS Mode 8 succeeds
+PASS Mode 8 applies its own favorite filter
+PASS Only selected-playlist mode forwards the playlist identifier
+PASS Provider does not mutate preferences or publish source/library provenance
+PASS Successful fetch exposes verified library identity
+PASS Returned artwork exists as a cached local file
+PASS Fetch completion is delivered on main
+PASS Fetch reaches a terminal completion
+PASS Mode 9 succeeds
+PASS Mode 9 applies its own favorite filter
+PASS Only selected-playlist mode forwards the playlist identifier
+PASS Provider does not mutate preferences or publish source/library provenance
+PASS Successful fetch exposes verified library identity
+PASS Returned artwork exists as a cached local file
+PASS Returned artwork exists as a cached local file
+PASS Returned artwork exists as a cached local file
+PASS Fetch completion is delivered on main
+PASS Fetch reaches a terminal completion
+PASS Grouping normalizes names, retains year/compilation boundaries, and excludes videos
+PASS Compilation tracks with different performers share one album artist
+PASS Fetch completion is delivered on main
+PASS Fetch reaches a terminal completion
+PASS Mode 10 uses a 90-day cutoff and newest-first ordering
+PASS Fetch completion is delivered on main
+PASS Fetch reaches a terminal completion
+PASS Album limit is applied after recency sorting
+PASS Fetch completion is delivered on main
+PASS Fetch reaches a terminal completion
+PASS Mode 11 uses a 90-day cutoff and newest-first ordering
+PASS Fetch completion is delivered on main
+PASS Fetch reaches a terminal completion
+PASS Album limit is applied after recency sorting
+PASS Artwork fallback reaches completion
+PASS Missing and malformed first artwork try other tracks in the same album
+PASS Progress is main-thread and reaches all selected albums
+PASS Fetch completion is delivered on main
+PASS Fetch reaches a terminal completion
+PASS Valid empty library succeeds with an empty result
+PASS Fetch completion is delivered on main
+PASS Fetch reaches a terminal completion
+PASS Albums with no readable art produce a distinct artwork-unavailable error
+PASS Failed artwork import does not publish a new library identity
+PASS Fetch completion is delivered on main
+PASS Fetch reaches a terminal completion
+PASS Permission denial remains distinct from an empty library
+PASS Fetch completion is delivered on main
+PASS Fetch reaches a terminal completion
+PASS A library switch during export rejects the result before exposing new provenance
+PASS Fetch completion is delivered on main
+PASS Fetch reaches a terminal completion
+PASS Fetch completion is delivered on main
+PASS Fetch reaches a terminal completion
+PASS Failed later refresh preserves the previous verified identity and statistics
+PASS Rejected refresh never mutates persisted-library or artwork preferences
+PASS Fetch completion is delivered on main
+PASS Fetch reaches a terminal completion
+PASS Reserved legacy source is rejected before Music access
+PASS Fetch completion is delivered on main
+PASS Fetch reaches a terminal completion
+PASS Missing selected-playlist identifier is rejected before Music access
+PASS Count-only probe completes on main without a live library
+PASS Probe returns sanitized track, album, playlist, and cloud counts
+PASS Quick probe requests at most five artwork samples
+PASS Sources without a location capability report unknown samples rather than claim cloud-only audio
+PASS Probe prioritizes cloud artwork candidates
+PASS Count-only probe writes no artwork cache files
+PASS Playlist discovery returns stable identifiers and names on main
+PASS Cancellation fixture holds the first background read
+PASS Superseding a held refresh delivers one cancellation completion
+PASS New refresh succeeds after superseded work exits
+PASS Late superseded work cannot deliver a second terminal callback
+PASS Stop fixture holds a background read
+PASS Repeated cancel calls deliver only one cancellation completion
+PASS Released stopped work cannot publish a late success
+PASS Scripting adapter decodes a primary-playlist enum descriptor and hashes its identifier
+PASS Scripting adapter recognizes the Music-playlist enum descriptor fallback
+PASS Scripting adapter finds a source-nested library playlist when app playlists have no primary
+PASS Missing primary library returns an explicit static diagnostic stage
+PASS Library-discovery diagnostics contain class/count/enum-code information
+PASS Discovery errors do not contain playlist names, library identifiers, or paths
+PASS Fetch completion is delivered on main
+PASS Fetch reaches a terminal completion
+PASS Mode 6 accepts scripting string/enum/type/bool/integer/date descriptors
+PASS Fetch completion is delivered on main
+PASS Fetch reaches a terminal completion
+PASS Mode 7 accepts scripting string/enum/type/bool/integer/date descriptors
+PASS Fetch completion is delivered on main
+PASS Fetch reaches a terminal completion
+PASS Mode 8 accepts scripting string/enum/type/bool/integer/date descriptors
+PASS Fetch completion is delivered on main
+PASS Fetch reaches a terminal completion
+PASS Mode 10 accepts scripting string/enum/type/bool/integer/date descriptors
+PASS Fetch completion is delivered on main
+PASS Fetch reaches a terminal completion
+PASS Mode 11 accepts scripting string/enum/type/bool/integer/date descriptors
+PASS Quick probe counts descriptor-valued cloud tracks and album metadata
+PASS All-album adapter accepts the 3425-track sparse-date library fixture
+PASS All-album mode never requests optional played dates
+PASS All-album metadata uses bounded batched getters for 3425 tracks
+PASS Quick probe succeeds with 3425 tracks and only 1193 available play dates
+PASS Quick probe resets query mode and never invokes a played-date getter
+PASS Recent-playback adapter maps only the 1193 played candidates by persistent identifier
+PASS Played-date batching is restricted to the playedCount > 0 candidate collection
+PASS Aligned candidate dates remain attached to the correct track and never-played tracks stay undated
+PASS Sparse candidate fallback excludes the missing date instead of shifting the rest of the vector
+PASS Sparse fallback uses identity-checked individual getters only for played candidates
+PASS Sparse played-date fallback resolves the candidate collection once instead of reevaluating indexed filters
+PASS Mixed audio-location probe stays within its five-sample bound
+PASS Probe distinguishes cloud absent/present/unknown locations without counting non-cloud missing audio
+PASS Audio-location existence is queried only for the sampled artwork candidates
+PASS Cloud-without-local-audio evidence claims readable artwork only when artwork bytes exist
+PASS Location adapter safely classifies fixture value 0 without resolving audio files
+PASS Location adapter safely classifies fixture value 1 without resolving audio files
+PASS Location adapter safely classifies fixture value 2 without resolving audio files
+PASS Location adapter safely classifies fixture value 3 without resolving audio files
+PASS Location adapter safely classifies fixture value 4 without resolving audio files
+PASS Location adapter safely classifies fixture value 5 without resolving audio files
+PASS Location adapter safely classifies fixture value 6 without resolving audio files
+PASS Nil public location getter is known absent
+PASS Unsupported public location getter stays unknown
+PASS Subscription playlist retains outside-library tracks with no addition or play dates
+PASS Selected-playlist metadata skips both optional date columns
+PASS Fetch completion is delivered on main
+PASS Fetch reaches a terminal completion
+PASS Playlist artwork export succeeds without any optional-date getters on outside-library songs
+PASS Sparse addition dates are joined by identity; the missing date never shifts neighboring records
+PASS Recently-added sparse fallback uses only addition-date getters after one sparse batch
+PASS Fetch completion is delivered on main
+PASS Fetch reaches a terminal completion
+PASS Recently-added albums exclude missing and old dates while keeping true recency order
+PASS Probe mode 6 uses selected Apple Music query or safe all-album legacy fallback
+PASS Probe result reports the exercised query mode and selected track count
+PASS Provider debug information contains only static query stages and count/timing fields
+PASS Probe mode 7 uses selected Apple Music query or safe all-album legacy fallback
+PASS Probe result reports the exercised query mode and selected track count
+PASS Provider debug information contains only static query stages and count/timing fields
+PASS Probe mode 8 uses selected Apple Music query or safe all-album legacy fallback
+PASS Probe result reports the exercised query mode and selected track count
+PASS Provider debug information contains only static query stages and count/timing fields
+PASS Probe mode 9 uses selected Apple Music query or safe all-album legacy fallback
+PASS Probe result reports the exercised query mode and selected track count
+PASS Selected-playlist probe forwards the saved playlist identifier
+PASS Provider debug information contains only static query stages and count/timing fields
+PASS Probe mode 10 uses selected Apple Music query or safe all-album legacy fallback
+PASS Probe result reports the exercised query mode and selected track count
+PASS Provider debug information contains only static query stages and count/timing fields
+PASS Probe mode 11 uses selected Apple Music query or safe all-album legacy fallback
+PASS Probe result reports the exercised query mode and selected track count
+PASS Provider debug information contains only static query stages and count/timing fields
+PASS Probe mode 0 uses selected Apple Music query or safe all-album legacy fallback
+PASS Probe result reports the exercised query mode and selected track count
+PASS Provider debug information contains only static query stages and count/timing fields
+PASS Probe mode 5 uses selected Apple Music query or safe all-album legacy fallback
+PASS Probe result reports the exercised query mode and selected track count
+PASS Provider debug information contains only static query stages and count/timing fields
+PASS Probe mode 99 uses selected Apple Music query or safe all-album legacy fallback
+PASS Probe result reports the exercised query mode and selected track count
+PASS Provider debug information contains only static query stages and count/timing fields
+PASS Recent-playback probe reports only albums inside its selected recency window
+PASS Recent-playback probe samples selected artwork and excludes old or never-played cloud tracks
+PASS Recent-playback filtering supports an ordinary NSArray of candidates with a missing optional date
+PASS Plain-array fallback reads only played candidate dates and leaves never-played tracks untouched
+PASS Scripting adapter diagnostics exclude library identifiers, track identifiers, titles, and paths
+
+Apple Music provider assertions: 184; failures: 0
+All sources were injected fixtures. No Music Apple Events, authorization, personal defaults, or network access occurred.

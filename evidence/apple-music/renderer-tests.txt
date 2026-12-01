@@ -1,0 +1,101 @@
+PASS Loads 96 local fixture artworks without provider calls
+PASS Populates the visible artwork wall
+PASS Initial layout has finite geometry
+PASS Ten unchanged layouts cause zero collection reloads
+PASS Ten unchanged layouts preserve artwork assignments
+PASS Active view owns a valid independent animation timer
+PASS Repeated start reuses the active timer
+PASS Fixture tile has a rendered image before failure test
+PASS Failed replacement preserves the previous tile image
+PASS Failed replacement leaves the animation scheduler running
+PASS Can intercept the image downloader for delayed-completion fixtures
+PASS Replacing a tile cancels the previous image operation
+PASS Late completion from replaced request cannot overwrite the tile
+PASS Current request completion still updates the tile
+PASS Stopping cancels image work and rejects its late completion
+PASS Superseding a held refresh completes the previous caller exactly once with cancellation
+PASS Stopping completes a pending refresh exactly once with cancellation
+PASS Late provider success and failure after cancellation cannot complete callers twice
+PASS Refreshing an inactive view completes immediately with cancellation
+PASS Successful provider refresh completes on main exactly once even with duplicate provider callbacks
+PASS Failed provider refresh completes on main exactly once
+PASS A background refresh request is marshalled to the main thread before touching provider/UI state
+PASS Background-requested refresh cancellation is delivered once on the main thread
+PASS Apple Music progress notifications are posted on the main thread
+PASS Apple Music mode 6 dispatches a helper scan and posts initial progress
+PASS Apple Music progress notifications are posted on the main thread
+PASS Apple Music progress carries completed and total counts
+PASS Apple Music progress notifications are posted on the main thread
+PASS A successful Music scan completes once and posts terminal progress
+PASS Apple Music progress notifications are posted on the main thread
+PASS Apple Music mode 7 dispatches a helper scan and posts initial progress
+PASS Apple Music progress notifications are posted on the main thread
+PASS Apple Music progress carries completed and total counts
+PASS Apple Music progress notifications are posted on the main thread
+PASS A successful Music scan completes once and posts terminal progress
+PASS Apple Music progress notifications are posted on the main thread
+PASS Apple Music mode 8 dispatches a helper scan and posts initial progress
+PASS Apple Music progress notifications are posted on the main thread
+PASS Apple Music progress carries completed and total counts
+PASS Apple Music progress notifications are posted on the main thread
+PASS A successful Music scan completes once and posts terminal progress
+PASS Apple Music progress notifications are posted on the main thread
+PASS Apple Music mode 9 dispatches a helper scan and posts initial progress
+PASS Apple Music progress notifications are posted on the main thread
+PASS Apple Music progress carries completed and total counts
+PASS Apple Music progress notifications are posted on the main thread
+PASS A successful Music scan completes once and posts terminal progress
+PASS Apple Music progress notifications are posted on the main thread
+PASS Apple Music mode 10 dispatches a helper scan and posts initial progress
+PASS Apple Music progress notifications are posted on the main thread
+PASS Apple Music progress carries completed and total counts
+PASS Apple Music progress notifications are posted on the main thread
+PASS A successful Music scan completes once and posts terminal progress
+PASS Apple Music progress notifications are posted on the main thread
+PASS Apple Music mode 11 dispatches a helper scan and posts initial progress
+PASS Apple Music progress notifications are posted on the main thread
+PASS Apple Music progress carries completed and total counts
+PASS Apple Music progress notifications are posted on the main thread
+PASS A successful Music scan completes once and posts terminal progress
+PASS Apple Music progress notifications are posted on the main thread
+PASS Apple Music progress notifications are posted on the main thread
+PASS Automatic Music refresh exposes its terminal error to Settings status observers
+PASS Apple Music progress notifications are posted on the main thread
+PASS Apple Music progress notifications are posted on the main thread
+PASS Cancel Music scan cancels metadata and completes its caller exactly once
+PASS Cancel Music scan preserves the wall, animation timer, and image operations
+PASS Cancel Music scan posts a terminal cancellation event
+PASS Late Music progress and completion cannot change a cancelled wall or finish twice
+PASS Apple Music progress notifications are posted on the main thread
+PASS Apple Music progress notifications are posted on the main thread
+PASS A reentrant replacement keeps its progress visible after cancellation of the prior scan
+PASS An obsolete Music scan cannot finish or hide replacement progress
+PASS Apple Music progress notifications are posted on the main thread
+PASS The replacement Music scan still finishes normally
+PASS System-host Last.fm user albums renders its saved snapshot without provider access
+PASS System-host Last.fm tag albums renders its saved snapshot without provider access
+PASS System-host Spotify saved albums renders its saved snapshot without provider access
+PASS System-host Spotify new releases renders its saved snapshot without provider access
+PASS System-host Spotify liked-song albums renders its saved snapshot without provider access
+PASS System-host Apple Music library renders its saved snapshot without provider access
+PASS System-host Apple Music favourite albums renders its saved snapshot without provider access
+PASS System-host Apple Music favourite songs renders its saved snapshot without provider access
+PASS System-host Apple Music playlist renders its saved snapshot without provider access
+PASS System-host Apple Music recently added renders its saved snapshot without provider access
+PASS System-host Apple Music recently played renders its saved snapshot without provider access
+PASS All eleven host source modes issue zero provider requests and require no Last.fm key or Music library access
+PASS Twenty stop cycles invalidate/release timers and mark the view inactive
+PASS Twenty start cycles restore one active timer
+PASS Repeated starts do not replace or duplicate active timers
+PASS Zero-size layout remains finite and completes
+PASS Zero-size layout does not allocate visible tiles
+PASS Square one-row viewport supports exactly one tile
+PASS One-tile replacement completes repeatedly without random-index loop
+PASS Invalid zero rows cannot produce non-finite geometry
+PASS Captured actual AppKit wall at 1200 × 720
+PASS Portrait resize keeps tile geometry finite
+PASS Captured actual AppKit wall after portrait resize
+PASS Detaching the view cancels its timer even without a host stop callback
+
+Renderer assertions: 98; failures: 0
+Evidence is an AppKit test-host render using explicitly labelled local fixtures. It is not a lock-screen/legacy-host or live-provider test.

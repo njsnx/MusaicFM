@@ -34,6 +34,13 @@ typedef NS_ENUM(NSInteger, MusaicFMSpotifyAuthenticationError) {
     MusaicFMSpotifyAuthenticationMissingCode = 9
 };
 
+// Runtime lookup keeps Music automation out of the legacy screensaver bundle.
+@protocol MusaicFMSettingsMusicProvider <NSObject>
+- (instancetype)initWithPreferences:(Preferences *)preferences;
+- (void)loadPlaylistsWithCompletion:(void (^)(NSArray<NSDictionary *> *, NSError *))completion;
+- (void)cancel;
+@end
+
 @interface PreferencesViewController () <ASWebAuthenticationPresentationContextProviding, NSTextFieldDelegate, NSWindowDelegate>
 
 @property (nonatomic, readwrite, weak) IBOutlet NSButton* doneButton;
@@ -75,6 +82,24 @@ typedef NS_ENUM(NSInteger, MusaicFMSpotifyAuthenticationError) {
 @property (nonatomic) NSUInteger saveGeneration;
 @property (nonatomic, strong) NSMapTable<NSControl *, NSNumber *> *controlStates;
 @property (nonatomic, strong) NSButton *lastfmAPIKeyButton;
+@property (nonatomic, strong) NSButton *appleMusicRadio;
+@property (nonatomic, strong) NSPopUpButton *appleMusicSourcePopup;
+@property (nonatomic, strong) NSPopUpButton *appleMusicPlaylistPopup;
+@property (nonatomic, strong) NSPopUpButton *appleMusicLimitPopup;
+@property (nonatomic, strong) NSButton *appleMusicRefreshButton;
+@property (nonatomic, strong) NSButton *appleMusicCancelButton;
+@property (nonatomic, strong) NSProgressIndicator *appleMusicProgress;
+@property (nonatomic, strong) NSTextField *appleMusicStatusLabel;
+@property (nonatomic, strong) id<MusaicFMSettingsMusicProvider> appleMusicProvider;
+@property (nonatomic, copy) NSArray<NSDictionary *> *appleMusicPlaylists;
+@property (nonatomic) BOOL appleMusicConnecting;
+@property (nonatomic) BOOL appleMusicScanning;
+@property (nonatomic) BOOL appleMusicPlaylistsLoaded;
+@property (nonatomic) BOOL appleMusicWindowClosed;
+@property (nonatomic) NSUInteger appleMusicSelectionGeneration;
+@property (nonatomic) NSUInteger appleMusicPlaylistGeneration;
+@property (nonatomic) NSUInteger appleMusicProgressGeneration;
+
 
 @end
 
@@ -94,6 +119,8 @@ typedef NS_ENUM(NSInteger, MusaicFMSpotifyAuthenticationError) {
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(credentialsDidChange:)
         name:MusaicFMSpotifyCredentialsDidChangeNotification object:self.preferences];
     [self.preferences validate];
+    NSArray *legacySources = @[self.lastfmPlayedAlbumsRadio, self.lastFmTagRadio, self.spotifyPlayedAlbumsRadio, self.spotifyNewRadio, self.spotifyFavoriteSongsRadio];
+    [legacySources enumerateObjectsUsingBlock:^(NSButton *button, NSUInteger index, BOOL *stop) { button.tag = (NSInteger)index; }];
     self.contentView.hidden = NO;
     self.containerView.wantsLayer = YES;
 
@@ -105,7 +132,10 @@ typedef NS_ENUM(NSInteger, MusaicFMSpotifyAuthenticationError) {
     if ([self.lastFmTagTextField.superview isKindOfClass:NSStackView.class])
         [(NSStackView *)self.lastFmTagTextField.superview addArrangedSubview:self.lastfmAPIKeyButton];
 
+    [self configureAppleMusicControls];
     self.previewView = [[MusaicFMView alloc] initWithFrame:self.previewContainer.bounds isPreview:YES];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(appleMusicProgressChanged:)
+        name:MusaicFMArtworkRefreshProgressNotification object:self.previewView];
     self.previewView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     [self.previewContainer addSubview:self.previewView];
     self.previewContainer.wantsLayer = YES;
@@ -125,7 +155,11 @@ typedef NS_ENUM(NSInteger, MusaicFMSpotifyAuthenticationError) {
 - (void)updateView
 {
 
-    NSButton* radioButton = self.radioButtons[self.preferences.mode];
+    BOOL musicSelected = [self isAppleMusicMode:self.preferences.mode];
+    if (musicSelected) [self.appleMusicSourcePopup selectItemWithTag:(NSInteger)self.preferences.mode];
+    self.appleMusicRadio.tag = self.appleMusicSourcePopup.selectedItem.tag;
+    NSButton *radioButton;
+    for (NSButton *button in self.radioButtons) if (button.tag == (NSInteger)self.preferences.mode) radioButton = button;
     for (NSButton* button in self.radioButtons) {
         button.state = button == radioButton ? NSControlStateValueOn : NSControlStateValueOff;
     }
@@ -140,7 +174,7 @@ typedef NS_ENUM(NSInteger, MusaicFMSpotifyAuthenticationError) {
     self.lastFmTagTextField.stringValue = self.preferences.lastfmTag;
 
     self.titleLabel.stringValue = [NSBundle localizedString:@"app_title"];
-    self.descriptionLabel.stringValue = @"Choose the artwork for your macOS 27 screensaver. Artwork refreshes when you open this app. Save Settings applies your choices to the screensaver.";
+    self.descriptionLabel.stringValue = @"Choose Last.fm, Spotify, or Apple Music artwork for your macOS 27 screensaver. Artwork refreshes in this app. Save Settings applies your choices to the screensaver.";
     self.rowLabel.stringValue = [NSBundle localizedString:@"rows"];
 
     self.delayLabel.stringValue = [NSBundle localizedString:@"delay"];
@@ -157,10 +191,286 @@ typedef NS_ENUM(NSInteger, MusaicFMSpotifyAuthenticationError) {
     self.lastfmPlayedAlbumsRadio.title = [NSBundle localizedString:@"lastfm_user_albums"];
     self.delayDescriptionLabel.stringValue = [NSString stringWithFormat:[NSBundle localizedString:@"delay_in_seconds"], self.delaySlider.integerValue];
     self.doneButton.title = self.savingSettings ? @"Saving…" : @"Save Settings";
-    self.doneButton.enabled = !self.savingSettings && !self.authenticationInProgress;
+    self.doneButton.enabled = !self.savingSettings && !self.authenticationInProgress &&
+        !self.appleMusicConnecting && !self.appleMusicScanning;
     self.spotifySignIn.enabled = !self.savingSettings && !self.authenticationInProgress;
     self.lastfmAPIKeyButton.enabled = !self.savingSettings && !self.authenticationInProgress;
-    [self.lastFmWeeklyButton selectItemAtIndex:self.preferences.lastfmWeekly];
+    if (self.preferences.lastfmWeekly >= 0 && self.preferences.lastfmWeekly < self.lastFmWeeklyButton.numberOfItems)
+        [self.lastFmWeeklyButton selectItemAtIndex:self.preferences.lastfmWeekly];
+    [self updateAppleMusicControls];
+}
+
+- (BOOL)isAppleMusicMode:(PreferencesMode)mode {
+    return mode >= PreferencesModeAppleMusicLibrary && mode <= PreferencesModeAppleMusicRecentlyPlayed;
+}
+
+- (void)configureAppleMusicControls {
+    self.appleMusicWindowClosed = NO;
+    self.appleMusicPlaylists = @[];
+    self.appleMusicRadio = [NSButton radioButtonWithTitle:@"Apple Music" target:self action:@selector(didSelectRadio:)];
+    self.appleMusicRadio.font = [NSFont systemFontOfSize:18 weight:NSFontWeightSemibold];
+    self.appleMusicRadio.tag = PreferencesModeAppleMusicLibrary;
+    self.appleMusicSourcePopup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+    NSArray *sources = @[@"All albums", @"Favourite albums", @"Favourite songs", @"Playlist", @"Recently added", @"Recently played"];
+    [self.appleMusicSourcePopup addItemsWithTitles:sources];
+    [self.appleMusicSourcePopup.itemArray enumerateObjectsUsingBlock:^(NSMenuItem *item, NSUInteger index, BOOL *stop) {
+        item.tag = 6 + (NSInteger)index;
+    }];
+    self.appleMusicSourcePopup.target = self;
+    self.appleMusicSourcePopup.action = @selector(appleMusicSourceChanged:);
+    self.appleMusicSourcePopup.accessibilityLabel = @"Apple Music artwork source";
+    self.appleMusicPlaylistPopup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+    self.appleMusicPlaylistPopup.target = self;
+    self.appleMusicPlaylistPopup.action = @selector(appleMusicPlaylistChanged:);
+    self.appleMusicPlaylistPopup.accessibilityLabel = @"Apple Music playlist";
+    self.appleMusicPlaylistPopup.menu.autoenablesItems = NO;
+    [self rebuildAppleMusicPlaylistMenu];
+    self.appleMusicLimitPopup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+    for (NSNumber *limit in @[@100, @250, @500, @1000, @5000]) {
+        [self.appleMusicLimitPopup addItemWithTitle:limit.stringValue];
+        self.appleMusicLimitPopup.lastItem.tag = limit.integerValue;
+    }
+    self.appleMusicLimitPopup.target = self;
+    self.appleMusicLimitPopup.action = @selector(appleMusicLimitChanged:);
+    self.appleMusicLimitPopup.accessibilityLabel = @"Maximum Apple Music albums";
+    NSTextField *limitLabel = [NSTextField labelWithString:@"Album limit:"];
+    NSStackView *limits = [NSStackView stackViewWithViews:@[limitLabel, self.appleMusicLimitPopup]];
+    limits.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    limits.alignment = NSLayoutAttributeCenterY; limits.spacing = 8;
+    self.appleMusicRefreshButton = [NSButton buttonWithTitle:@"Connect to Music" target:self action:@selector(refreshAppleMusic:)];
+    self.appleMusicCancelButton = [NSButton buttonWithTitle:@"Cancel" target:self action:@selector(cancelAppleMusic:)];
+    self.appleMusicRefreshButton.controlSize = NSControlSizeSmall;
+    self.appleMusicCancelButton.controlSize = NSControlSizeSmall;
+    NSStackView *buttons = [NSStackView stackViewWithViews:@[self.appleMusicRefreshButton, self.appleMusicCancelButton]];
+    buttons.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    buttons.alignment = NSLayoutAttributeCenterY; buttons.spacing = 8;
+    self.appleMusicProgress = [NSProgressIndicator new];
+    self.appleMusicProgress.style = NSProgressIndicatorStyleBar;
+    self.appleMusicProgress.indeterminate = YES;
+    self.appleMusicProgress.hidden = YES;
+    self.appleMusicStatusLabel = [NSTextField wrappingLabelWithString:@"Connect to read album artwork from your Music library. Only artwork and album details are read."];
+    self.appleMusicStatusLabel.font = [NSFont systemFontOfSize:11];
+    self.appleMusicStatusLabel.textColor = NSColor.secondaryLabelColor;
+    self.appleMusicStatusLabel.maximumNumberOfLines = 4;
+    self.appleMusicStatusLabel.preferredMaxLayoutWidth = 230;
+    NSStackView *column = [NSStackView stackViewWithViews:@[self.appleMusicRadio, self.appleMusicSourcePopup,
+        self.appleMusicPlaylistPopup, limits, buttons, self.appleMusicProgress, self.appleMusicStatusLabel]];
+    column.orientation = NSUserInterfaceLayoutOrientationVertical;
+    column.alignment = NSLayoutAttributeLeading; column.spacing = 8;
+    column.detachesHiddenViews = NO;
+    column.translatesAutoresizingMaskIntoConstraints = NO;
+    for (NSView *view in @[self.appleMusicSourcePopup, self.appleMusicPlaylistPopup, self.appleMusicProgress, self.appleMusicStatusLabel]) {
+        view.translatesAutoresizingMaskIntoConstraints = NO;
+        [view.widthAnchor constraintEqualToConstant:230].active = YES;
+    }
+    [self.appleMusicProgress.heightAnchor constraintEqualToConstant:12].active = YES;
+    [column.widthAnchor constraintEqualToConstant:230].active = YES;
+    // Locate the existing services row without depending on Interface Builder IDs.
+    NSStackView *services;
+    for (NSView *ancestor = self.lastfmPlayedAlbumsRadio.superview; ancestor; ancestor = ancestor.superview) {
+        if ([ancestor isKindOfClass:NSStackView.class] && [self.spotifyPlayedAlbumsRadio isDescendantOf:ancestor]) {
+            services = (NSStackView *)ancestor; break;
+        }
+    }
+    if (services) {
+        NSBox *divider = [NSBox new]; divider.boxType = NSBoxSeparator;
+        divider.translatesAutoresizingMaskIntoConstraints = NO;
+        [divider.widthAnchor constraintEqualToConstant:1].active = YES;
+        [divider.heightAnchor constraintEqualToConstant:190].active = YES;
+        [services addArrangedSubview:divider]; [services addArrangedSubview:column];
+        services.spacing = 28;
+    }
+    self.window.contentMinSize = NSMakeSize(920, 700);
+    [self.window setContentSize:NSMakeSize(1000, 730)];
+}
+
+- (void)updateAppleMusicControls {
+    BOOL selected = [self isAppleMusicMode:self.preferences.mode];
+    BOOL locked = self.savingSettings || self.authenticationInProgress;
+    BOOL busy = self.appleMusicConnecting || self.appleMusicScanning;
+    self.appleMusicRadio.enabled = !locked;
+    self.appleMusicSourcePopup.enabled = !locked;
+    self.appleMusicPlaylistPopup.enabled = selected && self.preferences.mode == PreferencesModeAppleMusicPlaylist &&
+        !locked && !self.appleMusicConnecting && self.appleMusicPlaylistsLoaded;
+    if (![self.appleMusicLimitPopup.menu itemWithTag:self.preferences.appleMusicLimit]) {
+        [self.appleMusicLimitPopup addItemWithTitle:@(self.preferences.appleMusicLimit).stringValue];
+        self.appleMusicLimitPopup.lastItem.tag = self.preferences.appleMusicLimit;
+    }
+    [self.appleMusicLimitPopup selectItemWithTag:self.preferences.appleMusicLimit];
+    self.appleMusicLimitPopup.enabled = !locked;
+    self.appleMusicRefreshButton.title = self.appleMusicPlaylistsLoaded ? @"Refresh Library" : @"Connect to Music";
+    self.appleMusicRefreshButton.enabled = !locked && !busy;
+    self.appleMusicCancelButton.enabled = !self.authenticationInProgress && busy;
+    self.appleMusicProgress.hidden = !busy;
+    if (busy && self.appleMusicProgress.indeterminate) [self.appleMusicProgress startAnimation:nil];
+    else [self.appleMusicProgress stopAnimation:nil];
+}
+
+- (void)rebuildAppleMusicPlaylistMenu {
+    [self.appleMusicPlaylistPopup removeAllItems];
+    [self.appleMusicPlaylistPopup addItemWithTitle:self.appleMusicConnecting ? @"Reading playlists…" : @"Choose a playlist…"];
+    self.appleMusicPlaylistPopup.lastItem.representedObject = @"";
+    for (NSDictionary *playlist in self.appleMusicPlaylists) {
+        [self.appleMusicPlaylistPopup addItemWithTitle:playlist[@"name"]];
+        self.appleMusicPlaylistPopup.lastItem.representedObject = playlist[@"id"];
+        if ([playlist[@"id"] isEqual:self.preferences.appleMusicPlaylistID]) {
+            [self.appleMusicPlaylistPopup selectItem:self.appleMusicPlaylistPopup.lastItem];
+            self.preferences.appleMusicPlaylistName = playlist[@"name"];
+        }
+    }
+}
+
+- (void)cancelAppleMusicWork {
+    self.appleMusicSelectionGeneration += 1;
+    self.appleMusicPlaylistGeneration += 1;
+    id<MusaicFMSettingsMusicProvider> provider = self.appleMusicProvider;
+    self.appleMusicProvider = nil;
+    self.appleMusicConnecting = NO; self.appleMusicScanning = NO;
+    [provider cancel];
+    [self.previewView cancelArtworkRefresh];
+    [self.appleMusicProgress stopAnimation:nil];
+}
+
+- (void)loadAppleMusicPlaylistsThenScan:(BOOL)scan {
+    if (self.appleMusicWindowClosed || ![self isAppleMusicMode:self.preferences.mode]) return;
+    if (self.appleMusicConnecting) return;
+    if (self.appleMusicPlaylistsLoaded) { if (scan) [self beginAppleMusicScan]; return; }
+    Class providerClass = NSClassFromString(@"AppleMusicLibrary");
+    id<MusaicFMSettingsMusicProvider> provider = [providerClass instancesRespondToSelector:@selector(initWithPreferences:)] ?
+        [[providerClass alloc] initWithPreferences:self.preferences] : nil;
+    if (![provider respondsToSelector:@selector(loadPlaylistsWithCompletion:)] || ![provider respondsToSelector:@selector(cancel)]) {
+        self.appleMusicStatusLabel.stringValue = @"Open the MusaicFM Settings app to connect to Apple Music.";
+        [self updateView]; return;
+    }
+    self.appleMusicProvider = provider;
+    self.appleMusicConnecting = YES;
+    self.appleMusicProgress.indeterminate = YES;
+    self.appleMusicStatusLabel.stringValue = @"Reading playlists from Music…";
+    [self rebuildAppleMusicPlaylistMenu]; [self updateView];
+    NSUInteger query = ++self.appleMusicPlaylistGeneration;
+    NSUInteger selection = self.appleMusicSelectionGeneration;
+    __weak typeof(self) weakSelf = self;
+    [provider loadPlaylistsWithCompletion:^(NSArray<NSDictionary *> *playlists, NSError *error) {
+        typeof(self) self = weakSelf;
+        if (!self || self.appleMusicWindowClosed || self.appleMusicPlaylistGeneration != query ||
+            self.appleMusicSelectionGeneration != selection || ![self isAppleMusicMode:self.preferences.mode]) return;
+        self.appleMusicProvider = nil; self.appleMusicConnecting = NO;
+        if (error) {
+            self.appleMusicStatusLabel.stringValue = error.localizedDescription ?: @"Music playlists could not be read. Please try again.";
+            [self rebuildAppleMusicPlaylistMenu]; [self updateView]; return;
+        }
+        NSMutableArray *valid = [NSMutableArray new]; NSMutableSet *seen = [NSMutableSet new];
+        for (id item in playlists) {
+            if (![item isKindOfClass:NSDictionary.class] || ![item[@"id"] isKindOfClass:NSString.class] ||
+                ![item[@"name"] isKindOfClass:NSString.class] || ![item[@"id"] length] || [seen containsObject:item[@"id"]]) continue;
+            [valid addObject:@{@"id": item[@"id"], @"name": item[@"name"]}]; [seen addObject:item[@"id"]];
+        }
+        self.appleMusicPlaylists = valid.copy; self.appleMusicPlaylistsLoaded = YES;
+        [self rebuildAppleMusicPlaylistMenu];
+        self.appleMusicStatusLabel.stringValue = self.preferences.artworks.count ?
+            [NSString stringWithFormat:@"%lu albums ready. Refresh to update your library.", (unsigned long)self.preferences.artworks.count] :
+            @"Music is connected. Choose a source and refresh its artwork.";
+        [self updateView];
+        if (scan) [self beginAppleMusicScan];
+    }];
+}
+
+- (void)beginAppleMusicScan {
+    if (self.appleMusicWindowClosed || ![self isAppleMusicMode:self.preferences.mode]) return;
+    if (self.preferences.mode == PreferencesModeAppleMusicPlaylist &&
+        ![self.appleMusicPlaylistPopup.selectedItem.representedObject length]) {
+        self.appleMusicStatusLabel.stringValue = @"Choose a playlist to load its album artwork.";
+        [self updateView]; return;
+    }
+    NSUInteger selection = self.appleMusicSelectionGeneration;
+    self.appleMusicScanning = YES;
+    self.appleMusicProgress.indeterminate = YES;
+    self.appleMusicStatusLabel.stringValue = @"Reading artwork from Music…";
+    [self updateView];
+    __weak typeof(self) weakSelf = self;
+    [self.previewView refreshArtworkWithCompletion:^(NSArray *artworks, NSError *error) {
+        typeof(self) self = weakSelf;
+        if (!self || self.appleMusicWindowClosed || self.appleMusicSelectionGeneration != selection ||
+            ![self isAppleMusicMode:self.preferences.mode]) return;
+        self.appleMusicScanning = NO;
+        if (error) self.appleMusicStatusLabel.stringValue = error.localizedDescription ?: @"Music artwork could not be refreshed.";
+        else self.appleMusicStatusLabel.stringValue = artworks.count ?
+            [NSString stringWithFormat:@"%lu albums ready. Your previous artwork remains available offline.", (unsigned long)artworks.count] :
+            @"No album artwork was found for this source. Try another source or playlist.";
+        [self updateView];
+        if (!error && !self.appleMusicPlaylistsLoaded) [self loadAppleMusicPlaylistsThenScan:NO];
+    }];
+}
+
+- (void)appleMusicProgressChanged:(NSNotification *)notification {
+    if (notification.object != self.previewView || self.appleMusicWindowClosed || ![self isAppleMusicMode:self.preferences.mode]) return;
+    NSDictionary *info = notification.userInfo;
+    NSUInteger generation = [info[@"generation"] unsignedIntegerValue];
+    if (generation < self.appleMusicProgressGeneration) return;
+    self.appleMusicProgressGeneration = generation;
+    BOOL finished = [info[@"finished"] boolValue];
+    BOOL cancelled = [info[@"cancelled"] boolValue];
+    self.appleMusicScanning = !finished;
+    NSUInteger completed = [info[@"completed"] unsignedIntegerValue], total = [info[@"total"] unsignedIntegerValue];
+    self.appleMusicProgress.indeterminate = !total;
+    self.appleMusicProgress.maxValue = MAX(1, total);
+    self.appleMusicProgress.doubleValue = MIN(completed, total);
+    if (!finished) self.appleMusicStatusLabel.stringValue = total ?
+        [NSString stringWithFormat:@"Reading artwork: %lu of %lu albums…", (unsigned long)completed, (unsigned long)total] :
+        @"Reading your Music library…";
+    else if (cancelled) self.appleMusicStatusLabel.stringValue = @"Scan cancelled. Your saved artwork is unchanged.";
+    else if ([info[@"error"] isKindOfClass:NSError.class]) self.appleMusicStatusLabel.stringValue = [info[@"error"] localizedDescription];
+    else if (self.preferences.artworks.count) self.appleMusicStatusLabel.stringValue =
+        [NSString stringWithFormat:@"%lu albums ready.", (unsigned long)self.preferences.artworks.count];
+    else self.appleMusicStatusLabel.stringValue = @"No artwork is ready yet. Try refreshing another source.";
+    [self updateView];
+    if (finished && !cancelled && !info[@"error"] && !self.appleMusicPlaylistsLoaded && !self.appleMusicConnecting)
+        [self loadAppleMusicPlaylistsThenScan:NO];
+}
+
+- (IBAction)appleMusicSourceChanged:(id)sender {
+    if (self.savingSettings || self.authenticationInProgress) return;
+    [self didSelectRadio:self.appleMusicRadio];
+}
+
+- (IBAction)appleMusicPlaylistChanged:(id)sender {
+    if (self.savingSettings || self.authenticationInProgress) return;
+    NSString *requestedID = [self.appleMusicPlaylistPopup.selectedItem.representedObject copy] ?: @"";
+    NSString *requestedName = requestedID.length ? [self.appleMusicPlaylistPopup.selectedItem.title copy] : @"";
+    [self cancelAppleMusicWork];
+    self.preferences.mode = PreferencesModeAppleMusicPlaylist;
+    self.preferences.appleMusicPlaylistID = requestedID;
+    self.preferences.appleMusicPlaylistName = requestedName;
+    [self updateView]; [self beginAppleMusicScan];
+}
+
+- (IBAction)appleMusicLimitChanged:(id)sender {
+    if (self.savingSettings || self.authenticationInProgress) return;
+    NSInteger requestedLimit = self.appleMusicLimitPopup.selectedItem.tag;
+    PreferencesMode requestedMode = (PreferencesMode)self.appleMusicSourcePopup.selectedItem.tag;
+    [self cancelAppleMusicWork];
+    self.preferences.appleMusicLimit = requestedLimit;
+    self.preferences.mode = requestedMode;
+    [self updateView];
+    if (self.preferences.mode == PreferencesModeAppleMusicPlaylist) [self loadAppleMusicPlaylistsThenScan:YES];
+    else [self beginAppleMusicScan];
+}
+
+- (IBAction)refreshAppleMusic:(id)sender {
+    if (self.savingSettings || self.authenticationInProgress) return;
+    PreferencesMode requestedMode = (PreferencesMode)self.appleMusicSourcePopup.selectedItem.tag;
+    [self cancelAppleMusicWork];
+    self.preferences.mode = requestedMode;
+    self.appleMusicPlaylistsLoaded = NO;
+    [self updateView];
+    if (self.preferences.mode == PreferencesModeAppleMusicPlaylist) [self loadAppleMusicPlaylistsThenScan:YES];
+    else [self beginAppleMusicScan];
+}
+
+- (IBAction)cancelAppleMusic:(id)sender {
+    [self cancelAppleMusicWork];
+    self.appleMusicStatusLabel.stringValue = @"Scan cancelled. Your saved artwork is unchanged.";
+    [self updateView];
 }
 
 - (void)showError:(NSError *)error {
@@ -205,6 +515,7 @@ typedef NS_ENUM(NSInteger, MusaicFMSpotifyAuthenticationError) {
 
 - (IBAction)loginSpotify:(NSButton *)sender {
     if (self.authenticationInProgress) return;
+    [self cancelAppleMusicWork];
     if (self.preferences.spotifyToken.length || self.preferences.spotifyRefresh.length) {
         [self.manager cancelAllRequests];
         [self.preferences clear];
@@ -350,9 +661,18 @@ typedef NS_ENUM(NSInteger, MusaicFMSpotifyAuthenticationError) {
 
 - (IBAction)didSelectRadio:(NSButton*)sender
 {
-    self.preferences.mode = [[self radioButtons] indexOfObject:sender];
+    if (self.savingSettings || self.authenticationInProgress) return;
+    // Cancelling can synchronously redraw the popups from the previous settings.
+    // Capture the user's selection before delivering those cancellation callbacks.
+    PreferencesMode requestedMode = sender == self.appleMusicRadio ?
+        (PreferencesMode)self.appleMusicSourcePopup.selectedItem.tag : (PreferencesMode)sender.tag;
+    [self cancelAppleMusicWork];
+    self.preferences.mode = requestedMode;
     [self updateView];
-    [self.previewView fetchData];
+    if ([self isAppleMusicMode:self.preferences.mode]) {
+        if (self.preferences.mode == PreferencesModeAppleMusicPlaylist) [self loadAppleMusicPlaylistsThenScan:YES];
+        else [self beginAppleMusicScan];
+    } else [self.previewView fetchData];
 }
 
 - (IBAction)didChangeRowSlider:(id)sender
@@ -442,7 +762,9 @@ typedef NS_ENUM(NSInteger, MusaicFMSpotifyAuthenticationError) {
 }
 
 - (void)reloadSettings {
+    [self cancelAppleMusicWork];
     [self.preferences reload];
+    self.appleMusicPlaylistsLoaded = NO;
     [self updateView];
     [self.previewView fetchData];
 }
@@ -453,9 +775,11 @@ typedef NS_ENUM(NSInteger, MusaicFMSpotifyAuthenticationError) {
 }
 
 - (void)windowWillClose:(NSNotification *)notification {
+    self.appleMusicWindowClosed = YES;
     [NSNotificationCenter.defaultCenter removeObserver:self];
     self.savingSettings = NO;
     self.saveGeneration += 1;
+    [self cancelAppleMusicWork];
     [self.authenticationSession cancel];
     self.authenticationSession = nil;
     self.authenticationInProgress = NO;
@@ -477,7 +801,8 @@ typedef NS_ENUM(NSInteger, MusaicFMSpotifyAuthenticationError) {
               self.lastFmTagRadio,
               self.spotifyPlayedAlbumsRadio,
               self.spotifyNewRadio,
-              self.spotifyFavoriteSongsRadio];
+              self.spotifyFavoriteSongsRadio,
+              self.appleMusicRadio];
 }
 
 @end

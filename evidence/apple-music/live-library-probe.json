@@ -1,0 +1,12 @@
+{
+  "tracks" : 3425,
+  "albums" : 1605,
+  "playlists" : 35,
+  "cloudTracks" : 3197,
+  "artworkSamples" : 5,
+  "readableArtworkSamples" : 5,
+  "readableArtworkWithoutLocalAudio" : 0,
+  "audioLocationUnknownSamples" : 5,
+  "succeeded" : 1,
+  "cloudSamplesWithoutLocalAudio" : 0
+}

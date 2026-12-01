@@ -1,0 +1,11 @@
+PASS snapshots, credential exclusion, private modes, sign-out and Keychain bypass
+PASS nonsecure legacy migration, both album keys, URL repair and secure archive round trip
+PASS raw/plist legacy import, credential migration, source preservation and invalid input rejection
+PASS mocked locked/missing Keychain, partial service edits, whole-save preflight and successful read retry; no real Keychain access
+PASS provenance identity, archive/snapshot round trip, selection mismatch and clear semantics
+PASS whole-save ordering: blocked snapshot preserves old credentials and clears stale artwork before retry
+PASS Last.fm key isolation, credential round trip, dirty settings, service clears and failed-write recovery
+PASS ranges, invalid records, string and artwork limits
+PASS separate-process writer/host, live object reload and helper-quit persistence
+PASS corruption recovery, permissive paths, ownership, symlinks, nonregular and oversized snapshots
+PASS 290 preferences assertions; real defaults/Keychain calls: 0

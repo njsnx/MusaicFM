@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AF0100060000000000000006 /* AppleMusicLibrary.m in Sources */ = {isa = PBXBuildFile; fileRef = AF0100020000000000000002 /* AppleMusicLibrary.m */; };
+		AF0100070000000000000007 /* AppleMusicArtworkStore.m in Sources */ = {isa = PBXBuildFile; fileRef = AF0100040000000000000004 /* AppleMusicArtworkStore.m */; };
 		4295B8342B2DAD55000923DA /* CoreImage.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4295B8332B2DAD55000923DA /* CoreImage.framework */; };
 		79F4836421DBBEFB00F24553 /* Factory.m in Sources */ = {isa = PBXBuildFile; fileRef = E1D32D811DF2A86E0013574C /* Factory.m */; };
 		95377F48252647A600BE5A63 /* MusaicItem.m in Sources */ = {isa = PBXBuildFile; fileRef = E149F9961DD8C6F600D9E39F /* MusaicItem.m */; };
@@ -66,6 +68,11 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		AF0100010000000000000001 /* AppleMusicLibrary.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AppleMusicLibrary.h; sourceTree = "<group>"; };
+		AF0100020000000000000002 /* AppleMusicLibrary.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = AppleMusicLibrary.m; sourceTree = "<group>"; };
+		AF0100030000000000000003 /* AppleMusicArtworkStore.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AppleMusicArtworkStore.h; sourceTree = "<group>"; };
+		AF0100040000000000000004 /* AppleMusicArtworkStore.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = AppleMusicArtworkStore.m; sourceTree = "<group>"; };
+		AF0100050000000000000005 /* MusicScripting.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MusicScripting.h; sourceTree = "<group>"; };
 		4295B8332B2DAD55000923DA /* CoreImage.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreImage.framework; path = System/Library/Frameworks/CoreImage.framework; sourceTree = SDKROOT; };
 		9538326D2528E7BE006B0F81 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		953832712528E7D4006B0F81 /* de */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/Localizable.strings; sourceTree = "<group>"; };
@@ -150,6 +157,11 @@
 		E11237FB1DE5059B005E6D06 /* Classes */ = {
 			isa = PBXGroup;
 			children = (
+				AF0100010000000000000001 /* AppleMusicLibrary.h */,
+				AF0100020000000000000002 /* AppleMusicLibrary.m */,
+				AF0100030000000000000003 /* AppleMusicArtworkStore.h */,
+				AF0100040000000000000004 /* AppleMusicArtworkStore.m */,
+				AF0100050000000000000005 /* MusicScripting.h */,
 				E149F9891DD8C17100D9E39F /* Artwork.h */,
 				E149F98A1DD8C17100D9E39F /* Artwork.m */,
 				E13191BC1DE1DA9B005EFA47 /* Constants.h */,
@@ -399,6 +411,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AF0100060000000000000006 /* AppleMusicLibrary.m in Sources */,
+				AF0100070000000000000007 /* AppleMusicArtworkStore.m in Sources */,
 				79F4836421DBBEFB00F24553 /* Factory.m in Sources */,
 				95377F4B252647AB00BE5A63 /* MusaicFMView.m in Sources */,
 				E13191C51DE1DD26005EFA47 /* Parser.m in Sources */,
@@ -532,13 +546,13 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = "";
 				INFOPLIST_FILE = MusaicFM/Info.plist;
 				INSTALL_PATH = "$(HOME)/Library/Screen Savers";
 				MACH_O_TYPE = mh_bundle;
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
-				MARKETING_VERSION = 1.3.0;
+				MARKETING_VERSION = 1.4.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.obrhoff.MusaicFM;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -552,13 +566,13 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = "";
 				INFOPLIST_FILE = MusaicFM/Info.plist;
 				INSTALL_PATH = "$(HOME)/Library/Screen Savers";
 				MACH_O_TYPE = mh_bundle;
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
-				MARKETING_VERSION = 1.3.0;
+				MARKETING_VERSION = 1.4.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.obrhoff.MusaicFM;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -570,10 +584,12 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = MusaicFMPreferences/MusaicFMPreferences.entitlements;
+				ENABLE_HARDENED_RUNTIME = YES;
 				CLANG_WARN_SUSPICIOUS_MOVE = YES;
 				CODE_SIGN_IDENTITY = "-";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = "";
 				INFOPLIST_FILE = MusaicFMPreferences/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -581,7 +597,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
-				MARKETING_VERSION = 1.3.0;
+				MARKETING_VERSION = 1.4.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.obrhoff.MusaicFMPreferences;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};
@@ -591,11 +607,13 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = MusaicFMPreferences/MusaicFMPreferences.entitlements;
+				ENABLE_HARDENED_RUNTIME = YES;
 				CLANG_WARN_SUSPICIOUS_MOVE = YES;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = "";
 				INFOPLIST_FILE = MusaicFMPreferences/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -603,7 +621,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
-				MARKETING_VERSION = 1.3.0;
+				MARKETING_VERSION = 1.4.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.obrhoff.MusaicFMPreferences;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";

@@ -1,0 +1,7 @@
+Code commit: 033ad26b9d490f882d21f8a77b8cbe2d52b0ebd7
+Debug: both targets BUILD SUCCEEDED; zero warnings/errors
+Release: both targets BUILD SUCCEEDED; zero warnings/errors
+MusaicFM.saver: strict signature PASS; arm64; Apple Music provider linked=False; no development Info overrides
+MusaicFMPreferences.app: strict signature PASS; arm64; Apple Music provider linked=True; no development Info overrides
+Helper Automation entitlement and Music read-only scripting target PASS
+Archive is locally ad-hoc signed; no notarization or public release performed.
