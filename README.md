@@ -30,13 +30,17 @@ The installed **1.5.0 (17)** build, showing real artwork from Apple Music and Sp
 
 ## Get started
 
-This fork targets **macOS 27 or later**. Build it from source with Xcode and the macOS 27 SDK selected:
+This fork requires an **Apple silicon Mac running macOS 27 or later**. Version **1.5.0** is signed with Developer ID and notarized by Apple.
+
+Install the screensaver and settings app with Homebrew:
 
 ```sh
-./scripts/build.sh
+brew install --cask njsnx/tap/musaicfm-modern
 ```
 
-Extract `build/MusaicFM-macOS27.zip`, then:
+If Homebrew asks you to trust the third-party cask, run `brew trust --cask njsnx/tap/musaicfm-modern` and repeat the install command. Homebrew installs both components; open **MusaicFMPreferences** from Applications and continue at step 3 below.
+
+For manual installation, [download the 1.5.0 ZIP](https://github.com/njsnx/MusaicFM/releases/download/v1.5.0/MusaicFM-1.5.0-macOS27.zip), unzip it, then:
 
 1. Open **MusaicFM.saver** to install it for your user.
 2. Copy **MusaicFMPreferences.app** to Applications and open it.
@@ -48,7 +52,7 @@ Use the standalone settings app even if macOS doesn't show an Options button. Se
 
 Apple Music reads your personal library through the Music app, including favourite albums, albums containing favourite songs, playlists, and albums added or played in the last 90 days. Content needs to be available to the Music app; this is not a search of the full Apple Music catalog. Last.fm may require your own eligible API key.
 
-The build script signs locally with an ad-hoc identity. A notarized public release has not been published. See the [setup, troubleshooting and development guide](docs/setup.md) for signing, importing old settings, service access and test commands.
+To build from source, select Xcode with the macOS 27 SDK and run `./scripts/build.sh`. Local builds use an ad-hoc signing identity by default. See the [setup, troubleshooting and development guide](docs/setup.md) for signing, importing old settings, service access and test commands.
 
 ## Checked on a real Mac
 
