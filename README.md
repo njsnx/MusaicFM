@@ -17,7 +17,17 @@ The archive `build/MusaicFM-macOS27.zip` contains:
 - `MusaicFM.saver`
 - `MusaicFMPreferences.app`
 
-The script builds the architectures supported by the selected SDK and signs locally with an ad-hoc identity. A downloaded release needs Developer ID signing and notarization before public distribution; this PR does not publish a release. Set `MUSAICFM_SIGN_IDENTITY` to a configured Developer ID identity when preparing distribution.
+The ZIP includes the MusaicFM and SDWebImage licences. Both bundles are ad-hoc signed by default.
+
+### Publish version 1.4.0
+
+From a clean checkout of the release branch on a Mac with Xcode 27, sign in to GitHub CLI as a maintainer and configure a Developer ID Application certificate with its private key. Store notarisation credentials locally with `xcrun notarytool store-credentials MusaicFM`. Then run:
+
+```sh
+./scripts/publish.sh
+```
+
+The script selects a unique Developer ID Application identity, signs and notarises the ZIP, publishes the GitHub Release and pushes the cask to `njsnx/homebrew-tap`. It can resume from an existing published release at the same commit. Set `MUSAICFM_SIGN_IDENTITY` or `MUSAICFM_NOTARY_PROFILE` to select a specific identity or saved profile.
 
 In Xcode, use the **MusaicFMPreferences** scheme to configure and preview artwork. The saver scheme builds the plug-in; use System Settings to test it inside the system host. The old ScreenSaverEngine command-line launch scheme has been removed.
 
