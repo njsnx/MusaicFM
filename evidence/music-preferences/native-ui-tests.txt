@@ -1,0 +1,59 @@
+PASS Automatic, forced, and cancelled refreshes are intercepted before native UI construction
+PASS Fresh preferences enable the random mix of all six artwork transitions
+PASS Fresh preferences default to five through ten artwork changes each interval
+PASS Initial preferences are written only to isolated test storage
+PASS Real private artwork storage accepts the synthetic artwork fixture
+PASS Complete Last.fm and Spotify logo resources are bundled independently of fallback symbols
+PASS Each music service has a logo and a concise native title
+PASS The three service choices have matching native dimensions
+PASS A fresh Last.fm selection highlights exactly one service
+PASS Only the active service form is visible
+PASS Last.fm source choices map to profile and tag modes
+PASS Selecting Spotify switches both service emphasis and the single visible form
+PASS Spotify uses the same source control for saved albums, releases, and liked songs
+PASS Selecting Apple Music uses the same service and form interaction
+PASS Apple Music exposes all six library sources through the shared source control
+PASS Service changes retain one shared refresh, cancellation, and status surface
+PASS Preview, service form, animation range, transition choice, and footer fit at 920 × 700
+PASS The artwork preview grows when the preferences window expands
+PASS The artwork preview remains the primary workspace
+PASS Animation range fields and steppers display the five-to-ten defaults
+PASS Raising the minimum above the maximum raises the maximum coherently
+PASS Lowering the maximum below the minimum lowers the minimum coherently
+PASS Native steppers update both displayed fields and the animation preferences
+PASS Animation range input is bounded to one through fifty changes
+PASS Animation range changes do not rescan the music source or alter artwork provenance
+PASS Changing the range keeps the live preview animation scheduler active
+PASS Fresh per-source caches restore A after A→B→A with zero extra renderer or provider loads
+PASS Successful source artwork retains a freshness timestamp
+PASS A fresh playlist artwork cache restores without constructing or querying a Music playlist provider
+PASS Explicit playlist Refresh queries Music once and forces the artwork refresh
+PASS Explicit Music Refresh re-reads a fresh playlist catalog exactly once
+PASS A cold or expired source waits for the 300 ms selection debounce
+PASS An expired source starts exactly one automatic refresh after the debounce
+PASS Clicking the already busy service preserves its refresh and single selected highlight
+PASS A failed automatic refresh records the source retry cooldown
+PASS Automatic source selection respects the cooldown while leaving explicit Refresh available
+PASS Explicit Refresh bypasses the failure cooldown through the forced renderer API
+PASS Explicit Refresh also bypasses a fresh successful cache
+PASS Rapid cold source choices coalesce into one refresh for the final selection
+PASS Transition choices offer random mix, crossfade, flip, four slide directions, and a custom chooser
+PASS Selecting Crossfade immediately applies the single-transition filter
+PASS The native transition sheet exposes exactly six independently selectable animations
+PASS The custom transition sheet prevents applying an empty animation set
+PASS Cancelling a custom transition edit leaves the active filter unchanged
+PASS A nonempty custom animation mix enables Apply
+PASS Applying a custom mix selects its combined mask and descriptive popup label
+PASS Live transition filter changes do not rescan or refresh artwork sources
+PASS Shared refresh consistently presents a cancellable busy state
+PASS A source chosen during refresh survives synchronous cancellation feedback
+PASS Cancelling a refresh restores controls and leaves the preview animation running
+PASS Late completion after cancellation cannot publish a new screensaver snapshot
+PASS Save waits for current-source artwork when its cache is not yet validated
+PASS Saving exports the selected animation range to the system-host snapshot
+PASS Saving exports the active custom transition filter to the system-host snapshot
+PASS A successful source-and-animation save closes the native preferences window
+PASS All native UI interactions remain isolated from live provider network requests
+
+Music preferences UI assertions: 56; failures: 0
+Uses the real native controller and snapshot storage with synthetic artwork and held refreshes. No live Music events, provider requests, personal settings, or Keychain are used.

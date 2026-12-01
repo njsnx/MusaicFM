@@ -19,6 +19,10 @@ static NSError *fixturePersistenceError;
 static void (^fixtureSaveInspector)(Preferences *);
 static BOOL fixtureScreenSaverHost;
 static BOOL fixtureUsesSharedSnapshot;
+// This transport fixture intentionally omits the helper cache API. Manager's
+// optional-selector guards preserve the focused legacy transport seam.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wincomplete-implementation"
 @implementation Preferences
 + (BOOL)supportsSecureCoding { return YES; }
 + (Preferences *)preferences { return fixturePreferences; }
@@ -78,6 +82,46 @@ static BOOL fixtureUsesSharedSnapshot;
 }
 - (instancetype)initWithCoder:(NSCoder *)coder { return [self init]; }
 - (void)encodeWithCoder:(NSCoder *)coder { }
+@end
+#pragma clang diagnostic pop
+
+// Opt-in double for Manager's helper-cache seam. The real cache/persistence
+// implementation is exercised separately by source-artwork-cache-tests.
+@interface CacheHookPreferences : Preferences
+@property (nonatomic) NSUInteger cacheTransactions;
+@property (nonatomic) NSUInteger successStamps;
+@property (nonatomic) NSUInteger failureStamps;
+@property (nonatomic, copy) NSString *lastSuccessSource;
+@property (nonatomic, strong) NSDate *lastSuccessDate;
+@property (nonatomic, copy) NSString *lastFailureSource;
+@property (nonatomic, strong) NSError *lastFailureError;
+@property (nonatomic, strong) NSMutableDictionary<NSString *, NSDate *> *history;
+@property (nonatomic, strong) NSMutableArray<NSString *> *invalidations;
+@end
+@implementation CacheHookPreferences
+- (instancetype)init {
+    if ((self = [super init])) { _history = [NSMutableDictionary dictionary]; _invalidations = [NSMutableArray array]; }
+    return self;
+}
+- (BOOL)saveRefreshedArtworks:(NSArray *)artworks forSourceIdentifier:(NSString *)source atDate:(NSDate *)date error:(NSError **)error {
+    self.cacheTransactions++;
+    NSArray *previous = self.artworks;
+    NSString *previousSource = self.artworkSourceIdentifier;
+    self.artworks = artworks; self.artworkSourceIdentifier = source;
+    if (![self save:error]) { self.artworks = previous; self.artworkSourceIdentifier = previousSource; return NO; }
+    self.successStamps++;
+    self.lastSuccessSource = source; self.lastSuccessDate = date;
+    self.history[source] = date;
+    return YES;
+}
+- (void)noteArtworkFailure:(NSError *)error forSourceIdentifier:(NSString *)source atDate:(NSDate *)date {
+    self.failureStamps++;
+    self.lastFailureSource = source; self.lastFailureError = error;
+}
+- (void)invalidateArtworkCacheForSourcePrefix:(NSString *)prefix {
+    [self.invalidations addObject:prefix];
+    for (NSString *source in self.history.allKeys.copy) if ([source hasPrefix:prefix]) [self.history removeObjectForKey:source];
+}
 @end
 
 // This class intentionally shares the helper provider's runtime name. The real
@@ -263,6 +307,139 @@ static NSArray *LastGood(void) {
     artwork.album = @"Last good album";
     artwork.artworkUrl = [NSURL URLWithString:@"https://images.test/last-good.jpg"];
     return @[artwork];
+}
+
+static Manager *NewCacheHookManager(NSURLSession **session) {
+    Manager *manager = NewManager(session);
+    CacheHookPreferences *cache = [CacheHookPreferences new];
+    for (NSString *key in @[@"mode", @"spotifyToken", @"spotifyRefresh", @"lastfmUser", @"lastfmTag", @"lastfmWeekly",
+        @"artworks", @"artworkSourceIdentifier", @"appleMusicLibraryID", @"appleMusicPlaylistID", @"appleMusicLimit"])
+        [cache setValue:[fixturePreferences valueForKey:key] forKey:key];
+    fixturePreferences = cache;
+    [manager setValue:cache forKey:@"preferences"];
+    return manager;
+}
+
+static NSError *PersistenceError(void);
+static NSArray *MusicArtwork(void);
+static NSURLRequest *DataRequest(NSString *suffix);
+
+static void TestManagerCacheHooks(void) {
+    NSURLSession *session;
+    Manager *manager = NewCacheHookManager(&session);
+    CacheHookPreferences *cache = (id)fixturePreferences;
+    cache.mode = PreferencesModeLastFmUser; cache.lastfmWeekly = Weekly3Month;
+    NSString *source = cache.selectedSourceIdentifier;
+    fixtureHandler = ^FixtureResponse *(NSURLRequest *request) {
+        return [FixtureResponse status:200 object:@{@"topalbums": @{@"album": @[]}}];
+    };
+    NSDate *started = NSDate.date;
+    __block NSUInteger callbacks = 0;
+    [manager performLastfmWeekly:^(NSArray *items) { callbacks++; Check(items.count == 0, @"cache hook accepts a successful empty source"); }
+        andFailure:^(NSError *error) { callbacks++; Check(NO, @"valid empty cache-hook response succeeds"); }];
+    Check(WaitFor(^BOOL{ return callbacks == 1; }), @"actual Manager cache-hook success completes");
+    Check(cache.cacheTransactions == 1 && cache.successStamps == 1 && cache.failureStamps == 0,
+          @"Manager delegates exactly one successful refresh transaction to the cache model");
+    Check([cache.lastSuccessSource isEqual:source] && [cache.lastSuccessSource hasSuffix:@":3"],
+          @"Manager success cache key retains the selected Last.fm username and period");
+    Check([cache.lastSuccessDate timeIntervalSinceDate:started] >= 0 && cache.lastSuccessDate.timeIntervalSinceNow <= 0,
+          @"Manager records a real fetch-completion date");
+    NSDate *fetched = cache.lastSuccessDate;
+    cache.rows = 7; cache.artworkTransitionStyles = MusaicArtworkTransitionSlideLeft;
+    [cache save:nil];
+    Check(cache.successStamps == 1 && cache.lastSuccessDate == fetched,
+          @"ordinary settings save cannot warm Manager's last successful fetch date");
+    [session invalidateAndCancel];
+
+    for (NSNumber *persistence in @[@NO, @YES]) {
+        manager = NewCacheHookManager(&session); cache = (id)fixturePreferences;
+        cache.mode = PreferencesModeLastFmUser; source = cache.selectedSourceIdentifier;
+        NSDate *oldDate = [NSDate dateWithTimeIntervalSinceNow:-1800];
+        cache.history[source] = oldDate; cache.artworks = LastGood();
+        NSArray *old = cache.artworks; NSString *oldOwner = cache.artworkSourceIdentifier;
+        if (persistence.boolValue) fixturePersistenceError = PersistenceError();
+        fixtureHandler = ^FixtureResponse *(NSURLRequest *request) {
+            return persistence.boolValue ? [FixtureResponse status:200 object:@{@"topalbums": @{@"album": @[]}}] :
+                [FixtureResponse status:503 object:@{@"error": @11}];
+        };
+        callbacks = 0;
+        [manager performLastfmWeekly:^(NSArray *items) { callbacks++; Check(NO, @"failed refresh must not deliver cache success"); }
+            andFailure:^(NSError *error) { callbacks++; }];
+        Check(WaitFor(^BOOL{ return callbacks == 1; }), @"actual Manager failed cache-hook response completes");
+        Check(cache.successStamps == 0 && cache.failureStamps == 1 && [cache.lastFailureSource isEqual:source] && cache.lastFailureError,
+              @"provider and durable-save failures record one failure for the captured source");
+        Check(cache.history[source] == oldDate && cache.artworks == old && [cache.artworkSourceIdentifier isEqual:oldOwner],
+              @"failed forced refresh leaves old success date, artwork and ownership intact");
+        Check(cache.cacheTransactions == (persistence.boolValue ? 1 : 0), @"transport failure never enters a success transaction");
+        [session invalidateAndCancel];
+    }
+
+    manager = NewCacheHookManager(&session); cache = (id)fixturePreferences;
+    cache.mode = PreferencesModeAppleMusicLibrary;
+    callbacks = 0;
+    [manager performAppleMusicLibraryWithProgress:nil completion:^(NSArray *items) { callbacks++; }
+        andFailure:^(NSError *error) { callbacks++; Check(NO, @"Music success cache-hook response succeeds"); }];
+    lastMusicProvider.fixtureCompletion(MusicArtwork(), nil);
+    Check(callbacks == 1 && cache.successStamps == 1 && [cache.appleMusicLibraryID isEqual:@"actual-fixture-library"] &&
+          [cache.lastSuccessSource isEqual:cache.selectedSourceIdentifier],
+          @"Music success is cached only under the verified discovered library identity");
+    [session invalidateAndCancel];
+
+    manager = NewCacheHookManager(&session); cache = (id)fixturePreferences;
+    cache.mode = PreferencesModeAppleMusicLibrary;
+    [manager performAppleMusicLibraryWithProgress:nil completion:^(NSArray *items) { Check(NO, @"cancelled source cannot stamp success"); }
+        andFailure:^(NSError *error) { Check(NO, @"obsolete cancellation callback cannot stamp a failure"); }];
+    AppleMusicLibrary *cancelled = lastMusicProvider;
+    [manager cancelAllRequests]; cancelled.fixtureCompletion(nil, PersistenceError());
+    Check(cache.successStamps == 0 && cache.failureStamps == 0 && cache.cacheTransactions == 0,
+          @"Manager discards cancelled late results before any positive or negative cache hook");
+    [session invalidateAndCancel];
+
+    for (NSNumber *musicSelected in @[@NO, @YES]) {
+        manager = NewCacheHookManager(&session); cache = (id)fixturePreferences;
+        cache.mode = musicSelected.boolValue ? PreferencesModeAppleMusicLibrary : PreferencesModeSpotifyUser;
+        NSArray *owned = LastGood(); cache.artworks = owned;
+        cache.artworkSourceIdentifier = musicSelected.boolValue ? @"applemusic:v1:6:owned-library::100" : @"spotify:2";
+        NSDate *oldDate = [NSDate dateWithTimeIntervalSinceNow:-100];
+        cache.history[@"spotify:2"] = oldDate; cache.history[@"spotify:4"] = oldDate;
+        cache.history[@"lastfm:tag:fixture"] = oldDate; cache.history[@"applemusic:v1:6:owned-library::100"] = oldDate;
+        fixtureSaveInspector = ^(Preferences *preferences) {
+            Check(cache.history[@"spotify:2"] == nil && cache.history[@"spotify:4"] == nil &&
+                  cache.history[@"lastfm:tag:fixture"] == oldDate && cache.history[@"applemusic:v1:6:owned-library::100"] == oldDate,
+                  @"new Spotify grant invalidates all prior Spotify history before credential persistence");
+            Check(musicSelected.boolValue ? preferences.artworks == owned : preferences.artworks.count == 0,
+                  @"new grant preserves a known unrelated source but clears the previous Spotify account's active artwork");
+        };
+        fixtureHandler = ^FixtureResponse *(NSURLRequest *request) {
+            return [FixtureResponse status:200 object:@{@"access_token": @"new-cache-account", @"refresh_token": @"new-cache-refresh"}];
+        };
+        callbacks = 0;
+        [manager performSpotifyToken:@"new-code" codeVerifier:@"fixture-verifier" completionHandler:^{ callbacks++; }
+            andFailure:^(NSError *error) { callbacks++; Check(NO, @"new grant cache-hook fixture succeeds"); }];
+        Check(WaitFor(^BOOL{ return callbacks == 1; }), @"new grant with opt-in cache history completes");
+        Check([cache.invalidations isEqualToArray:@[@"spotify:"]] && cache.successStamps == 0,
+              @"new account grant invalidates history without inventing a fresh artwork date");
+        [session invalidateAndCancel];
+    }
+
+    manager = NewCacheHookManager(&session); cache = (id)fixturePreferences;
+    cache.mode = PreferencesModeSpotifyUser;
+    NSDate *oldDate = [NSDate dateWithTimeIntervalSinceNow:-100]; source = cache.selectedSourceIdentifier;
+    cache.history[source] = oldDate;
+    fixtureHandler = ^FixtureResponse *(NSURLRequest *request) {
+        if ([request.URL.path isEqual:@"/api/token"])
+            return [FixtureResponse status:200 object:@{@"access_token": @"rotated-access", @"refresh_token": @"rotated-refresh"}];
+        if ([[request valueForHTTPHeaderField:@"Authorization"] isEqual:@"Bearer old-access"])
+            return [FixtureResponse status:401 object:@{@"error": @{@"status": @401}}];
+        return [FixtureResponse status:200 object:@{@"ok": @YES}];
+    };
+    callbacks = 0;
+    [manager performSpotifyTokenRequest:@[DataRequest(@"cache-rotation")] withCompletionHandler:^(NSArray *responses) { callbacks++; }
+        andFailure:^(NSError *error) { callbacks++; Check(NO, @"token rotation fixture succeeds"); }];
+    Check(WaitFor(^BOOL{ return callbacks == 1; }), @"ordinary token rotation completes with cache model enabled");
+    Check(cache.history[source] == oldDate && !cache.invalidations.count && cache.successStamps == 0,
+          @"ordinary token rotation preserves grant history without warming its fetch date");
+    [session invalidateAndCancel];
 }
 
 static void TestPagination(NSUInteger count, BOOL releases, BOOL tracks) {
@@ -1014,6 +1191,7 @@ int main(void) {
         TestMusicCancellationAndReplacement();
         TestMusicFailureAndPersistence();
         TestMusicMalformedResults();
+        TestManagerCacheHooks();
         printf("Provider fixtures: %lu assertions, %lu failures\n", (unsigned long)assertions, (unsigned long)failures);
     }
     return failures ? 1 : 0;

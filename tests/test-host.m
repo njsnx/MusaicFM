@@ -278,6 +278,9 @@ int main(int argc, const char *argv[]) {
         // Music refresh progress must follow the current metadata generation;
         // cancelling a scan must leave an already-rendered wall running.
         [view startAnimation];
+        // Generic progress now also covers the startup Last.fm request. End
+        // that independent request before observing each Music dispatch below.
+        [(id)view cancelArtworkRefresh];
         NSMutableArray<NSDictionary *> *musicEvents = [NSMutableArray new];
         id musicObserver = [NSNotificationCenter.defaultCenter addObserverForName:@"com.obrhoff.MusaicFM.artworkRefreshProgress"
             object:view queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {

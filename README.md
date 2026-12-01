@@ -2,7 +2,7 @@
 
 An album-art screensaver inspired by Apple's iTunes screensaver, using Apple Music, Spotify or Last.fm artwork. This fork targets **macOS 27 or later** and includes a standalone preferences app.
 
-![MusaicFM preferences app with local test artwork](evidence/macos27/preferences-app-fixture.png)
+![MusaicFM settings with live Apple Music artwork](evidence/music-preferences/live-apple-music-settings.png)
 
 ## Build
 
@@ -36,6 +36,16 @@ The inherited Last.fm key returned HTTP 403 / API error 33 during live validatio
 
 The bundled Spotify client registration is inherited from upstream. On **1 December 2026**, a local development build containing this callback repair completed live browser sign-in with PKCE for the tested account using that original registration, and displayed real artwork from saved albums (labelled **Played Albums**), liked songs and **New Releases**. That development build’s installed saver also rendered the real New Releases tile wall in System Settings' screen saver preview, with continuing frame changes. The callback repair accepts the root-slash form of the inherited empty-path callback while retaining origin/state checks; token exchange still uses the original registered redirect URI. This proves those flows for the tested account, not access for every account or future service availability. Token-expiry refresh and full-screen/idle/lock-screen operation remain separate acceptance checks. See the [live verification notes](evidence/macos27/README.md#live-spotify-result). The local build is not a notarized or published release.
 
+## Preview and animation
+
+Choose a service at the top of Settings, select its artwork source, then use **Refresh Artwork**. Each service uses the same source, refresh, cancellation and status layout. Recently fetched sources are reused for 15 minutes when you switch back; **Refresh Artwork** explicitly fetches again. Failed requests have a short retry delay. Save Settings applies the chosen artwork and animation to the system screensaver.
+
+**Rows** controls the grid density. **Interval** controls the time between updates. **Changes** sets the minimum and maximum number of tiles updated at each interval; the default is **5 to 10**. For example, with a five-second interval, each update chooses a random count from five through ten and updates that many distinct visible tiles. Set both fields to the same number for a fixed batch size. Counts are bounded to 1–50 and capped by the number of visible tiles. Each chosen tile gets a different cover, preferring images not already on the wall when available; a library with only one distinct image remains static.
+
+Choose **Random mix**, one transition, or **Choose animations…** to mix selected transitions. Crossfade, flip, and slides in all four directions are available. Slides move the old and new covers together. Multi-tile updates use small random start offsets, and Reduce Motion disables the animated movement.
+
+[UI and animation verification](evidence/music-preferences/README.md) · [Service icon sources](docs/brand-assets.md)
+
 ## Apple Music
 
 Choose **Apple Music**, allow access to Music when macOS asks, and select a source:
@@ -61,6 +71,10 @@ See [Apple Music verification](evidence/apple-music/README.md) for offline tests
 ./tests/apple-music-preferences-tests.sh
 ./tests/apple-music-provider-tests.sh
 ./scripts/apple-music-cache-tests.sh
+./tests/artwork-batch-preferences-tests.sh
+# After building Debug:
+./tests/music-preferences-ui-tests.sh
+./tests/artwork-batch-renderer-tests.sh
 # Build Debug first for the local fixture hook:
 xcodebuild -project MusaicFM.xcodeproj -scheme MusaicFM -configuration Debug \
   -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO build

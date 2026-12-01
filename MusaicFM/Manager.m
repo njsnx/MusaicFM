@@ -130,6 +130,15 @@ typedef NS_ENUM(NSUInteger, SpotifyCollection) {
              @"lastfmWeekly": @(self.preferences.lastfmWeekly)};
 }
 
+- (void (^)(NSError *))failureRecordingForSource:(NSString *)source callback:(void (^)(NSError *))callback
+{
+    return ^(NSError *error) {
+        if ([self.preferences respondsToSelector:@selector(noteArtworkFailure:forSourceIdentifier:atDate:)])
+            [self.preferences noteArtworkFailure:error forSourceIdentifier:source atDate:NSDate.date];
+        if (callback) callback(error);
+    };
+}
+
 + (Class)appleMusicLibraryClass
 {
     return NSClassFromString(@"AppleMusicLibrary");
@@ -148,6 +157,7 @@ typedef NS_ENUM(NSUInteger, SpotifyCollection) {
         });
         return;
     }
+    failure = [self failureRecordingForSource:self.preferences.selectedSourceIdentifier callback:failure];
     if (Preferences.isScreenSaverHost || self.preferences.usesSharedSnapshot) {
         if (failure) failure(ProviderError(4, @"Open MusaicFM Settings to refresh Apple Music artwork. The screensaver only reads saved artwork."));
         return;
@@ -244,6 +254,7 @@ typedef NS_ENUM(NSUInteger, SpotifyCollection) {
 - (void)performSpotifyCollection:(SpotifyCollection)collection completion:(void (^)(NSArray *))completion failure:(void (^)(NSError *))failure
 {
     NSDictionary *source = self.sourceIdentity;
+    failure = [self failureRecordingForSource:source[@"selectedSource"] callback:failure];
     void (^currentFailure)(NSError *) = ^(NSError *error) {
         if ([source isEqual:self.sourceIdentity] && failure) failure(error);
     };
@@ -297,6 +308,13 @@ typedef NS_ENUM(NSUInteger, SpotifyCollection) {
 
 - (void)storeArtworks:(NSArray *)artworks completion:(void (^)(NSArray *))completion failure:(void (^)(NSError *))failure
 {
+    if ([self.preferences respondsToSelector:@selector(saveRefreshedArtworks:forSourceIdentifier:atDate:error:)]) {
+        NSError *error;
+        if (![self.preferences saveRefreshedArtworks:artworks forSourceIdentifier:self.preferences.selectedSourceIdentifier atDate:NSDate.date error:&error]) {
+            if (failure) failure(error ?: ProviderError(3, @"Artwork could not be saved for the screensaver."));
+        } else if (completion) completion(artworks);
+        return;
+    }
     NSArray *previousArtworks = self.preferences.artworks;
     NSString *previousSourceIdentifier = self.preferences.artworkSourceIdentifier;
     self.preferences.artworks = artworks;
@@ -348,8 +366,15 @@ typedef NS_ENUM(NSUInteger, SpotifyCollection) {
         self.preferences.spotifyUsesPKCE = verifier != nil;
         // A new grant may belong to a different account. Clear its predecessor's
         // artwork before any credentials/settings are persisted together.
-        self.preferences.artworks = @[];
-        self.preferences.artworkSourceIdentifier = nil;
+        if ([self.preferences respondsToSelector:@selector(invalidateArtworkCacheForSourcePrefix:)])
+            [self.preferences invalidateArtworkCacheForSourcePrefix:@"spotify:"];
+        BOOL spotifySelected = self.preferences.mode >= PreferencesModeSpotifyUser && self.preferences.mode <= PreferencesModeSpotifyLikedSongs;
+        BOOL knownUnrelatedOwner = [self.preferences.artworkSourceIdentifier hasPrefix:@"lastfm:"] ||
+            [self.preferences.artworkSourceIdentifier hasPrefix:@"applemusic:"];
+        if (spotifySelected || !knownUnrelatedOwner) {
+            self.preferences.artworks = @[];
+            self.preferences.artworkSourceIdentifier = nil;
+        }
         NSError *error;
         if (![self.preferences save:&error]) {
             // Keep remotely issued tokens in memory: a failed snapshot write may
@@ -393,6 +418,7 @@ typedef NS_ENUM(NSUInteger, SpotifyCollection) {
 - (void)performLastfmRequest:(NSURLRequest *)request envelope:(NSString *)envelope completion:(void (^)(NSArray *))completion failure:(void (^)(NSError *))failure
 {
     NSDictionary *source = self.sourceIdentity;
+    failure = [self failureRecordingForSource:source[@"selectedSource"] callback:failure];
     [self performRequest:request withCompletionHandler:^(NSDictionary *response) {
         if (![source isEqual:self.sourceIdentity]) return;
         id page = response[envelope];

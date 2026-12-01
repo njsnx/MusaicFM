@@ -1,0 +1,140 @@
+PASS A fresh source cache draws its artwork without a provider scan
+PASS Fresh cached refresh returns the selected artwork on main
+PASS Warm automatic and explicit cache reads do not flash provider progress
+PASS A fresh source cache draws its artwork without a provider scan
+PASS Fresh cached refresh returns the selected artwork on main
+PASS Warm automatic and explicit cache reads do not flash provider progress
+PASS A fresh source cache draws its artwork without a provider scan
+PASS Fresh cached refresh returns the selected artwork on main
+PASS Warm automatic and explicit cache reads do not flash provider progress
+PASS A fresh source cache draws its artwork without a provider scan
+PASS Fresh cached refresh returns the selected artwork on main
+PASS Warm automatic and explicit cache reads do not flash provider progress
+PASS A fresh source cache draws its artwork without a provider scan
+PASS Fresh cached refresh returns the selected artwork on main
+PASS Warm automatic and explicit cache reads do not flash provider progress
+PASS A fresh source cache draws its artwork without a provider scan
+PASS Fresh cached refresh returns the selected artwork on main
+PASS Warm automatic and explicit cache reads do not flash provider progress
+PASS A fresh source cache draws its artwork without a provider scan
+PASS Fresh cached refresh returns the selected artwork on main
+PASS Warm automatic and explicit cache reads do not flash provider progress
+PASS A fresh source cache draws its artwork without a provider scan
+PASS Fresh cached refresh returns the selected artwork on main
+PASS Warm automatic and explicit cache reads do not flash provider progress
+PASS A fresh source cache draws its artwork without a provider scan
+PASS Fresh cached refresh returns the selected artwork on main
+PASS Warm automatic and explicit cache reads do not flash provider progress
+PASS A fresh source cache draws its artwork without a provider scan
+PASS Fresh cached refresh returns the selected artwork on main
+PASS Warm automatic and explicit cache reads do not flash provider progress
+PASS A fresh source cache draws its artwork without a provider scan
+PASS Fresh cached refresh returns the selected artwork on main
+PASS Warm automatic and explicit cache reads do not flash provider progress
+PASS A successful empty cached result remains distinct from a cache miss
+PASS Fresh empty artwork never starts a pointless scan
+PASS Artwork refresh notifications stay on the main thread
+PASS Expired artwork starts a provider refresh while preserving the current wall
+PASS Cold or stale work exposes its active source and one start notification
+PASS Repeated automatic refreshes coalesce with same-source in-flight work
+PASS Artwork refresh notifications stay on the main thread
+PASS Provider success updates the wall and finishes progress once
+PASS A just-completed provider success is reused by the next automatic refresh
+PASS Artwork refresh notifications stay on the main thread
+PASS Explicit force bypasses otherwise-fresh source artwork
+PASS Artwork refresh notifications stay on the main thread
+PASS Forced refresh completes successfully
+PASS Forced work has one start and terminal event
+PASS Cooldown returns existing artwork or an actionable error without a provider call
+PASS Automatic cooldown avoids repeat provider calls and progress flashes
+PASS Artwork refresh notifications stay on the main thread
+PASS Explicit force bypasses failure cooldown
+PASS Artwork refresh notifications stay on the main thread
+PASS Provider failure terminates generic progress with its error
+PASS Cooldown returns existing artwork or an actionable error without a provider call
+PASS Automatic cooldown avoids repeat provider calls and progress flashes
+PASS Artwork refresh notifications stay on the main thread
+PASS Explicit force bypasses failure cooldown
+PASS Artwork refresh notifications stay on the main thread
+PASS Provider failure terminates generic progress with its error
+PASS A failed forced refresh preserves cached visible artwork
+PASS Read-only screensaver snapshots never invoke providers, including forced refresh
+PASS Artwork refresh notifications stay on the main thread
+PASS Every provider route starts one main-thread metadata operation and generic progress event
+PASS Artwork refresh notifications stay on the main thread
+PASS Every provider route has one successful terminal event
+PASS Artwork refresh notifications stay on the main thread
+PASS Every provider route starts one main-thread metadata operation and generic progress event
+PASS Artwork refresh notifications stay on the main thread
+PASS Every provider route has one successful terminal event
+PASS Artwork refresh notifications stay on the main thread
+PASS Every provider route starts one main-thread metadata operation and generic progress event
+PASS Artwork refresh notifications stay on the main thread
+PASS Every provider route has one successful terminal event
+PASS Artwork refresh notifications stay on the main thread
+PASS Every provider route starts one main-thread metadata operation and generic progress event
+PASS Artwork refresh notifications stay on the main thread
+PASS Every provider route has one successful terminal event
+PASS Artwork refresh notifications stay on the main thread
+PASS Every provider route starts one main-thread metadata operation and generic progress event
+PASS Artwork refresh notifications stay on the main thread
+PASS Every provider route has one successful terminal event
+PASS Artwork refresh notifications stay on the main thread
+PASS Every provider route starts one main-thread metadata operation and generic progress event
+PASS Artwork refresh notifications stay on the main thread
+PASS Apple Music provider counts flow through the generic progress notification
+PASS Artwork refresh notifications stay on the main thread
+PASS Every provider route has one successful terminal event
+PASS Artwork refresh notifications stay on the main thread
+PASS Every provider route starts one main-thread metadata operation and generic progress event
+PASS Artwork refresh notifications stay on the main thread
+PASS Apple Music provider counts flow through the generic progress notification
+PASS Artwork refresh notifications stay on the main thread
+PASS Every provider route has one successful terminal event
+PASS Artwork refresh notifications stay on the main thread
+PASS Every provider route starts one main-thread metadata operation and generic progress event
+PASS Artwork refresh notifications stay on the main thread
+PASS Apple Music provider counts flow through the generic progress notification
+PASS Artwork refresh notifications stay on the main thread
+PASS Every provider route has one successful terminal event
+PASS Artwork refresh notifications stay on the main thread
+PASS Every provider route starts one main-thread metadata operation and generic progress event
+PASS Artwork refresh notifications stay on the main thread
+PASS Apple Music provider counts flow through the generic progress notification
+PASS Artwork refresh notifications stay on the main thread
+PASS Every provider route has one successful terminal event
+PASS Artwork refresh notifications stay on the main thread
+PASS Every provider route starts one main-thread metadata operation and generic progress event
+PASS Artwork refresh notifications stay on the main thread
+PASS Apple Music provider counts flow through the generic progress notification
+PASS Artwork refresh notifications stay on the main thread
+PASS Every provider route has one successful terminal event
+PASS Artwork refresh notifications stay on the main thread
+PASS Every provider route starts one main-thread metadata operation and generic progress event
+PASS Artwork refresh notifications stay on the main thread
+PASS Apple Music provider counts flow through the generic progress notification
+PASS Artwork refresh notifications stay on the main thread
+PASS Every provider route has one successful terminal event
+PASS Artwork refresh notifications stay on the main thread
+PASS Cancelling metadata finishes its caller with cancellation
+PASS Artwork refresh notifications stay on the main thread
+PASS Direct cached display cancels pending metadata once and draws without scanning
+PASS Selecting cached artwork preserves the animation scheduler
+PASS Late metadata callbacks after cached display cannot redraw or complete twice
+PASS Artwork refresh notifications stay on the main thread
+PASS Artwork refresh notifications stay on the main thread
+PASS A start observer can cancel before any provider is contacted
+PASS Artwork refresh notifications stay on the main thread
+PASS Superseded caller sees cancellation during cached-display reentry
+PASS Artwork refresh notifications stay on the main thread
+PASS A replacement started by cancellation wins over the older direct cached display
+PASS Older cancellation cannot publish a terminal event over replacement progress
+PASS Artwork refresh notifications stay on the main thread
+PASS Reentrant replacement completes once and controls the final wall
+PASS Artwork refresh notifications stay on the main thread
+PASS Artwork refresh notifications stay on the main thread
+PASS Artwork refresh notifications stay on the main thread
+PASS A terminal observer may start a replacement without the old completion clearing its state
+PASS Artwork refresh notifications stay on the main thread
+PASS Terminal-observer replacement has its own exact-once completion
+Artwork cache renderer assertions: 139; failures: 0

@@ -26,6 +26,7 @@ NSString *const MusaicFMArtworkRefreshProgressNotification = @"com.obrhoff.Musai
 @property (nonatomic, copy) NSArray<Artwork *> *totalItems;
 @property (nonatomic, strong) NSTimer *timer;
 @property (nonatomic, assign) NSInteger lastCellIndex;
+@property (nonatomic) uint32_t fixtureAnimationRandomState;
 @property (nonatomic, assign) NSInteger cellCount;
 @property (nonatomic, assign) BOOL initialized;
 @property (nonatomic, assign) BOOL renderingActive;
@@ -34,6 +35,8 @@ NSString *const MusaicFMArtworkRefreshProgressNotification = @"com.obrhoff.Musai
 @property (nonatomic, assign) NSUInteger fetchGeneration;
 @property (nonatomic, copy) void (^refreshCompletion)(NSArray *artworks, NSError *error);
 @property (nonatomic) BOOL appleMusicRefreshActive;
+@property (nonatomic, readwrite) BOOL artworkRefreshInProgress;
+@property (nonatomic, copy, readwrite) NSString *artworkRefreshSourceIdentifier;
 @property (nonatomic) NSUInteger appleMusicCompleted;
 @property (nonatomic) NSUInteger appleMusicTotal;
 @property (nonatomic, assign) NSRect appliedBounds;
@@ -261,7 +264,18 @@ NSString *const MusaicFMArtworkRefreshProgressNotification = @"com.obrhoff.Musai
     [self refreshArtworkWithCompletion:nil];
 }
 
-- (void)publishAppleMusicProgressForGeneration:(NSUInteger)generation finished:(BOOL)finished cancelled:(BOOL)cancelled error:(NSError *)error
+- (void)logArtworkCacheOutcome:(NSString *)outcome preferences:(Preferences *)preferences source:(NSString *)source count:(NSUInteger)count
+{
+    static os_log_t logger;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ logger = os_log_create("com.obrhoff.MusaicFM", "ArtworkRefresh"); });
+    NSDate *success = [preferences artworkLastSuccessForSourceIdentifier:source];
+    NSTimeInterval age = success ? MAX(0, -success.timeIntervalSinceNow) : -1;
+    os_log_info(logger, "mode=%{public}lu outcome=%{public}s count=%{public}lu age=%{public}.0f",
+        (unsigned long)preferences.mode, outcome.UTF8String, (unsigned long)count, age);
+}
+
+- (void)publishArtworkProgressForGeneration:(NSUInteger)generation finished:(BOOL)finished cancelled:(BOOL)cancelled error:(NSError *)error
 {
     if (self.fetchGeneration != generation) return;
     NSMutableDictionary *info = [@{@"completed": @(self.appleMusicCompleted), @"total": @(self.appleMusicTotal),
@@ -279,15 +293,32 @@ NSString *const MusaicFMArtworkRefreshProgressNotification = @"com.obrhoff.Musai
         return;
     }
     NSUInteger generation = ++self.fetchGeneration;
-    BOOL musicWasActive = self.appleMusicRefreshActive;
+    BOOL wasActive = self.artworkRefreshInProgress;
     self.appleMusicRefreshActive = NO;
+    self.artworkRefreshInProgress = NO;
+    self.artworkRefreshSourceIdentifier = nil;
     void (^completion)(NSArray *, NSError *) = self.refreshCompletion;
     self.refreshCompletion = nil;
     [self.manager cancelAllRequests];
     if (completion) completion(nil, [self refreshCancellationError]);
     // Completion may start a replacement scan. Never let this terminal event
     // hide the replacement's progress or alter its metadata operation.
-    if (musicWasActive) [self publishAppleMusicProgressForGeneration:generation finished:YES cancelled:YES error:nil];
+    if (wasActive) [self publishArtworkProgressForGeneration:generation finished:YES cancelled:YES error:nil];
+}
+
+- (void)displayCachedArtwork:(NSArray *)artworks
+{
+    if (!NSThread.isMainThread) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf displayCachedArtwork:artworks]; });
+        return;
+    }
+    NSUInteger generation = self.fetchGeneration + 1;
+    [self cancelArtworkRefresh];
+    if (self.fetchGeneration != generation) return;
+    Preferences *preferences = [Preferences preferences];
+    [self logArtworkCacheOutcome:@"hit" preferences:preferences source:preferences.selectedSourceIdentifier count:artworks.count];
+    [self prepareData:artworks ?: @[]];
 }
 
 - (NSError *)refreshCancellationError
@@ -301,27 +332,49 @@ NSString *const MusaicFMArtworkRefreshProgressNotification = @"com.obrhoff.Musai
     if (self.fetchGeneration != generation) return;
     void (^completion)(NSArray *, NSError *) = self.refreshCompletion;
     self.refreshCompletion = nil;
+    BOOL wasActive = self.artworkRefreshInProgress;
+    self.artworkRefreshInProgress = NO;
+    self.artworkRefreshSourceIdentifier = nil;
+    self.appleMusicRefreshActive = NO;
+    if (wasActive) [self publishArtworkProgressForGeneration:generation finished:YES cancelled:NO error:error];
     if (completion) completion(artworks, error);
 }
 
 - (void)refreshArtworkWithCompletion:(void (^)(NSArray *artworks, NSError *error))completion
 {
+    [self refreshArtworkWithCompletion:completion forceReload:NO];
+}
+
+- (void)refreshArtworkWithCompletion:(void (^)(NSArray *artworks, NSError *error))completion forceReload:(BOOL)forceReload
+{
     if (!NSThread.isMainThread) {
         __weak typeof(self) weakSelf = self;
         dispatch_async(dispatch_get_main_queue(), ^{
             typeof(self) strongSelf = weakSelf;
-            if (strongSelf) [strongSelf refreshArtworkWithCompletion:completion];
+            if (strongSelf) [strongSelf refreshArtworkWithCompletion:completion forceReload:forceReload];
             else if (completion) completion(nil, [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorCancelled userInfo:nil]);
         });
         return;
     }
+    Preferences *preferences = [Preferences preferences];
+    NSString *source = [preferences selectedSourceIdentifier];
+    if (!forceReload && !completion && self.artworkRefreshInProgress &&
+        [self.artworkRefreshSourceIdentifier isEqualToString:source]) return;
     NSUInteger generation = ++self.fetchGeneration;
+    BOOL wasActive = self.artworkRefreshInProgress;
     self.appleMusicRefreshActive = NO;
+    self.artworkRefreshInProgress = NO;
+    self.artworkRefreshSourceIdentifier = nil;
     void (^previous)(NSArray *, NSError *) = self.refreshCompletion;
     self.refreshCompletion = nil;
     [self.manager cancelAllRequests];
     if (previous) previous(nil, [self refreshCancellationError]);
     // A superseded callback can start a newer request reentrantly; that newer request wins.
+    if (self.fetchGeneration != generation || !self.renderingActive) {
+        if (completion) completion(nil, [self refreshCancellationError]);
+        return;
+    }
+    if (wasActive) [self publishArtworkProgressForGeneration:generation finished:YES cancelled:YES error:nil];
     if (self.fetchGeneration != generation || !self.renderingActive) {
         if (completion) completion(nil, [self refreshCancellationError]);
         return;
@@ -333,7 +386,6 @@ NSString *const MusaicFMArtworkRefreshProgressNotification = @"com.obrhoff.Musai
         [self finishRefreshForGeneration:generation artworks:fixtures error:nil];
         return;
     }
-    Preferences *preferences = [Preferences preferences];
     if (!self.totalItems.count && preferences.artworks.count) [self prepareData:preferences.artworks];
     // Settings owns provider credentials and metadata refresh. The system host only
     // reads the saved artwork snapshot and downloads its public image URLs.
@@ -342,6 +394,38 @@ NSString *const MusaicFMArtworkRefreshProgressNotification = @"com.obrhoff.Musai
         [self finishRefreshForGeneration:generation artworks:preferences.artworks ?: @[] error:nil];
         return;
     }
+    NSArray *cached = [preferences cachedArtworkForSourceIdentifier:source];
+    NSArray *fresh = forceReload ? nil : [preferences freshArtworkForSourceIdentifier:source now:NSDate.date];
+    if (fresh) {
+        [self logArtworkCacheOutcome:@"hit" preferences:preferences source:source count:fresh.count];
+        preferences.artworks = fresh;
+        preferences.artworkSourceIdentifier = source;
+        [self prepareData:fresh];
+        [self finishRefreshForGeneration:generation artworks:fresh error:nil];
+        return;
+    }
+    NSDate *retry = forceReload ? nil : [preferences retryAfterForSourceIdentifier:source now:NSDate.date];
+    if (retry) {
+        [self logArtworkCacheOutcome:@"cooldown" preferences:preferences source:source count:cached.count];
+        if (cached) {
+            preferences.artworks = cached;
+            preferences.artworkSourceIdentifier = source;
+            [self prepareData:cached];
+        }
+        NSError *error = cached ? nil : [NSError errorWithDomain:@"com.obrhoff.MusaicFM.Renderer" code:3
+            userInfo:@{NSLocalizedDescriptionKey: @"The music source is temporarily unavailable. Try Refresh again shortly."}];
+        [self finishRefreshForGeneration:generation artworks:cached error:error];
+        return;
+    }
+    [self logArtworkCacheOutcome:forceReload ? @"forced" : (cached ? @"expired" : @"miss")
+        preferences:preferences source:source count:cached.count];
+    self.artworkRefreshInProgress = YES;
+    self.artworkRefreshSourceIdentifier = source;
+    self.appleMusicCompleted = 0; self.appleMusicTotal = 0;
+    [self publishArtworkProgressForGeneration:generation finished:NO cancelled:NO error:nil];
+    // A progress observer may replace or cancel this request synchronously.
+    if (!self.renderingActive || self.fetchGeneration != generation) return;
+    [self logArtworkCacheOutcome:@"provider-start" preferences:preferences source:source count:cached.count];
     __weak typeof(self) weakSelf = self;
     void (^done)(NSArray *) = ^(NSArray *artworks) {
         typeof(self) strongSelf = weakSelf;
@@ -372,25 +456,12 @@ NSString *const MusaicFMArtworkRefreshProgressNotification = @"com.obrhoff.Musai
         case PreferencesModeAppleMusicRecentlyAdded:
         case PreferencesModeAppleMusicRecentlyPlayed: {
             self.appleMusicRefreshActive = YES;
-            self.appleMusicCompleted = 0; self.appleMusicTotal = 0;
-            void (^publish)(BOOL, NSError *) = ^(BOOL finished, NSError *error) {
-                typeof(self) strongSelf = weakSelf;
-                if (!strongSelf.renderingActive || strongSelf.fetchGeneration != generation) return;
-                if (finished) strongSelf.appleMusicRefreshActive = NO;
-                [strongSelf publishAppleMusicProgressForGeneration:generation finished:finished cancelled:NO error:error];
-            };
-            publish(NO, nil);
             [self.manager performAppleMusicLibraryWithProgress:^(NSUInteger completed, NSUInteger total) {
                 typeof(self) strongSelf = weakSelf;
                 if (!strongSelf.renderingActive || strongSelf.fetchGeneration != generation) return;
-                strongSelf.appleMusicCompleted = completed; strongSelf.appleMusicTotal = total; publish(NO, nil);
-            } completion:^(NSArray *artworks) {
-                publish(YES, nil); done(artworks);
-            } andFailure:^(NSError *error) {
-                NSError *failureError = error ?: [NSError errorWithDomain:@"com.obrhoff.MusaicFM.Renderer" code:1
-                    userInfo:@{NSLocalizedDescriptionKey: @"Apple Music artwork could not be loaded."}];
-                publish(YES, failureError); failure(failureError);
-            }];
+                strongSelf.appleMusicCompleted = completed; strongSelf.appleMusicTotal = total;
+                [strongSelf publishArtworkProgressForGeneration:generation finished:NO cancelled:NO error:nil];
+            } completion:done andFailure:failure];
             break;
         }
         default: failure([NSError errorWithDomain:@"com.obrhoff.MusaicFM.Renderer" code:2
@@ -430,7 +501,11 @@ NSString *const MusaicFMArtworkRefreshProgressNotification = @"com.obrhoff.Musai
     if (self.renderingActive) [self logLifecycle:@"Stopped renderer"];
     self.resumeAfterWake = NO;
     self.renderingActive = NO;
-    self.fetchGeneration += 1;
+    NSUInteger generation = ++self.fetchGeneration;
+    BOOL wasActive = self.artworkRefreshInProgress;
+    self.artworkRefreshInProgress = NO;
+    self.artworkRefreshSourceIdentifier = nil;
+    self.appleMusicRefreshActive = NO;
     void (^completion)(NSArray *, NSError *) = self.refreshCompletion;
     self.refreshCompletion = nil;
     [self.timer invalidate];
@@ -439,6 +514,7 @@ NSString *const MusaicFMArtworkRefreshProgressNotification = @"com.obrhoff.Musai
     [self cancelImageLoads];
     [super stopAnimation];
     if (completion) completion(nil, [self refreshCancellationError]);
+    if (wasActive) [self publishArtworkProgressForGeneration:generation finished:YES cancelled:YES error:nil];
 }
 
 - (void)viewWillMoveToWindow:(NSWindow *)newWindow
@@ -487,24 +563,106 @@ NSString *const MusaicFMArtworkRefreshProgressNotification = @"com.obrhoff.Musai
     [self startTimer];
 }
 
+- (uint32_t)animationRandomValueBelow:(uint32_t)upperBound
+{
+    if (!upperBound) return 0;
+#if DEBUG
+    if ([self usesFixtureImages]) {
+        // Reproducible labelled-fixture captures; production uses uniform draws.
+        self.fixtureAnimationRandomState = self.fixtureAnimationRandomState * 1664525u + 1013904223u;
+        return self.fixtureAnimationRandomState % upperBound;
+    }
+#endif
+    return arc4random_uniform(upperBound);
+}
+
 - (void)animate
 {
     if (!self.renderingActive || !self.currentItems.count || !self.totalItems.count) return;
-    NSMutableArray<Artwork *> *available = self.totalItems.mutableCopy;
-    [available removeObjectsInArray:self.currentItems];
-    if (!available.count) return;
-    NSUInteger count = self.currentItems.count;
-    BOOL fixture = [self usesFixtureImages];
-    NSUInteger index = fixture ? (self.lastCellIndex == NSNotFound ? 0 : ((NSUInteger)self.lastCellIndex + 1) % count)
-                               : arc4random_uniform((uint32_t)count);
-    if (count > 1 && index == (NSUInteger)self.lastCellIndex) index = (index + 1) % count;
-    Artwork *artwork = available[fixture ? 0 : arc4random_uniform((uint32_t)available.count)];
-    NSMutableArray *current = self.currentItems.mutableCopy;
-    current[index] = artwork;
+
+    NSMutableArray<Artwork *> *artworks = [NSMutableArray new];
+    NSMutableDictionary<NSURL *, NSNumber *> *artworkIndices = [NSMutableDictionary new];
+    for (Artwork *artwork in self.totalItems) {
+        NSURL *url = artwork.artworkUrl;
+        if (![url isKindOfClass:NSURL.class] || !url.absoluteString.length || artworkIndices[url]) continue;
+        artworkIndices[url] = @(artworks.count);
+        [artworks addObject:artwork];
+    }
+    // A single distinct cover cannot produce a visual change, even if repeated
+    // across many tiles. Small libraries with two covers can still rotate.
+    if (artworks.count < 2) return;
+
+    NSMutableArray<NSIndexPath *> *visible = [NSMutableArray new];
+    for (NSIndexPath *path in self.collectionView.indexPathsForVisibleItems) {
+        if (path.section == 0 && path.item < self.currentItems.count && [self.collectionView itemAtIndexPath:path])
+            [visible addObject:path];
+    }
+    if (!visible.count) return;
+    [visible sortUsingSelector:@selector(compare:)];
+
+    Preferences *preferences = [Preferences preferences];
+    NSInteger minimum = MAX(1, MIN(50, preferences.artworkChangesMinimum));
+    NSInteger maximum = MAX(minimum, MIN(50, preferences.artworkChangesMaximum));
+    NSUInteger requested = (NSUInteger)minimum + [self animationRandomValueBelow:(uint32_t)(maximum - minimum + 1)];
+    NSUInteger changes = MIN(requested, visible.count);
+    NSMutableArray<Artwork *> *current = self.currentItems.mutableCopy;
+    NSMutableDictionary<NSURL *, NSNumber *> *displayCounts = [NSMutableDictionary new];
+    for (Artwork *artwork in current) {
+        NSURL *url = artwork.artworkUrl;
+        if ([url isKindOfClass:NSURL.class]) displayCounts[url] = @([displayCounts[url] unsignedIntegerValue] + 1);
+    }
+    NSMutableArray<Artwork *> *replacements = [NSMutableArray arrayWithCapacity:changes];
+    for (NSUInteger offset = 0; offset < changes; offset++) {
+        // A partial Fisher-Yates draw chooses visible tiles without replacement.
+        NSUInteger selected = offset + [self animationRandomValueBelow:(uint32_t)(visible.count - offset)];
+        [visible exchangeObjectAtIndex:offset withObjectAtIndex:selected];
+        NSUInteger index = visible[offset].item;
+        NSURL *previousURL = current[index].artworkUrl;
+        NSUInteger previousCount = [displayCounts[previousURL] unsignedIntegerValue];
+        if (previousCount > 1) displayCounts[previousURL] = @(previousCount - 1);
+        else [displayCounts removeObjectForKey:previousURL];
+
+        // Preserve wall diversity when there are unused covers. Counts include
+        // other cells and every earlier replacement in this batch.
+        NSMutableArray<Artwork *> *unused = [NSMutableArray new];
+        for (Artwork *candidate in artworks) {
+            if (![candidate.artworkUrl isEqual:previousURL] && ![displayCounts[candidate.artworkUrl] unsignedIntegerValue])
+                [unused addObject:candidate];
+        }
+        Artwork *artwork;
+        if (unused.count) artwork = unused[[self animationRandomValueBelow:(uint32_t)unused.count]];
+        else {
+            // A saturated/small library still changes each selected tile, even
+            // when every alternative cover must also appear elsewhere.
+            NSNumber *previous = artworkIndices[previousURL];
+            NSUInteger choices = artworks.count - (previous ? 1 : 0);
+            NSUInteger replacement = [self animationRandomValueBelow:(uint32_t)choices];
+            if (previous && replacement >= previous.unsignedIntegerValue) replacement++;
+            artwork = artworks[replacement];
+        }
+        current[index] = artwork;
+        displayCounts[artwork.artworkUrl] = @([displayCounts[artwork.artworkUrl] unsignedIntegerValue] + 1);
+        [replacements addObject:artwork];
+    }
     self.currentItems = current.copy;
-    self.lastCellIndex = index;
-    MusaicItem *item = (MusaicItem *)[self.collectionView itemAtIndex:index];
-    if (item) [self configure:item forUrl:artwork.artworkUrl andType:MusaicAnimationFlip];
+    NSUInteger enabled = preferences.artworkTransitionStyles & MusaicArtworkTransitionAll;
+    if (!enabled) enabled = MusaicArtworkTransitionAll;
+    NSMutableArray<NSNumber *> *styles = [NSMutableArray new];
+    for (NSUInteger bit = MusaicAnimationFade; bit <= MusaicAnimationSlideDown; bit <<= 1)
+        if (enabled & bit) [styles addObject:@(bit)];
+    BOOL reduceMotion = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+    for (NSUInteger offset = 0; offset < changes; offset++) {
+        NSIndexPath *path = visible[offset];
+        MusaicItem *item = (MusaicItem *)[self.collectionView itemAtIndexPath:path];
+        MusaicAnimation style = reduceMotion ? MusaicAnimationNone :
+            [styles[[self animationRandomValueBelow:(uint32_t)styles.count]] unsignedIntegerValue];
+        // Stratified jitter gives every chosen tile a distinct short start
+        // offset, while the shuffled tile order keeps the cascade irregular.
+        NSTimeInterval delay = !reduceMotion && changes > 1 ?
+            0.25 * (offset + [self animationRandomValueBelow:1000] / 1000.0) / changes : 0;
+        if (item) [self configure:item forUrl:replacements[offset].artworkUrl andType:style delay:delay];
+    }
+    self.lastCellIndex = visible[changes - 1].item;
 }
 
 - (BOOL)hasConfigureSheet { return !Preferences.isScreenSaverHost; }
@@ -531,6 +689,11 @@ NSString *const MusaicFMArtworkRefreshProgressNotification = @"com.obrhoff.Musai
 
 - (void)configure:(MusaicItem *)item forUrl:(NSURL *)url andType:(MusaicAnimation)type
 {
+    [self configure:item forUrl:url andType:type delay:0];
+}
+
+- (void)configure:(MusaicItem *)item forUrl:(NSURL *)url andType:(MusaicAnimation)type delay:(NSTimeInterval)delay
+{
     if (!item) return;
     [item cancelImageLoad];
     [self.configuredItems addObject:item];
@@ -544,28 +707,18 @@ NSString *const MusaicFMArtworkRefreshProgressNotification = @"com.obrhoff.Musai
     __weak typeof(self) weakSelf = self;
     __weak MusaicItem *weakItem = item;
     void (^apply)(NSImage *) = ^(NSImage *image) {
-        typeof(self) strongSelf = weakSelf;
-        MusaicItem *strongItem = weakItem;
-        if (!strongSelf.renderingActive || strongSelf.imageGeneration != imageGeneration ||
-            !strongItem || strongItem.imageRequestGeneration != requestGeneration ||
-            ![strongItem.representedArtworkURL isEqual:url]) return;
-        strongItem.imageOperation = nil;
-        if (!image) return; // The independent animation timer continues after failures.
-        strongItem.imageView.image = image;
-        if (type == MusaicAnimationNone) return;
-        if (type == MusaicAnimationFlip && !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) {
-            CABasicAnimation *rotation = [CABasicAnimation animationWithKeyPath:@"transform.rotation.y"];
-            rotation.fromValue = @(M_PI_2);
-            rotation.toValue = @0;
-            rotation.duration = 0.75;
-            rotation.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
-            [strongItem.imageView.layer addAnimation:rotation forKey:@"artworkRotation"];
-        } else {
-            CATransition *transition = [CATransition animation];
-            transition.type = kCATransitionFade;
-            transition.duration = 0.3;
-            [strongItem.imageView.layer addAnimation:transition forKey:@"artworkFade"];
-        }
+        void (^onMain)(void) = ^{
+            typeof(self) strongSelf = weakSelf;
+            MusaicItem *strongItem = weakItem;
+            if (!strongSelf.renderingActive || strongSelf.imageGeneration != imageGeneration ||
+                !strongItem || strongItem.imageRequestGeneration != requestGeneration ||
+                ![strongItem.representedArtworkURL isEqual:url]) return;
+            strongItem.imageOperation = nil;
+            if (!image) return; // The old cover survives a failed or cancelled download.
+            [strongItem displayImage:image withAnimation:type delay:delay];
+        };
+        if (NSThread.isMainThread) onMain();
+        else dispatch_async(dispatch_get_main_queue(), onMain);
     };
     if (url.isFileURL) {
         apply([[NSImage alloc] initWithContentsOfURL:url]);

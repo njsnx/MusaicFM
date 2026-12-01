@@ -1,0 +1,81 @@
+PASS The fixture wall contains enough actually visible cells for the 5–10 range
+PASS The 96-cover fixture starts with a distinct cover on every visible tile
+PASS Diverse-library interval 1: requested count reaches the visible wall
+PASS Diverse-library interval 1: every selected tile is visible and selected only once
+PASS Diverse-library interval 1: exactly the selected tiles receive different cover URLs
+PASS Diverse-library interval 1: decoded cover images visibly change on exactly those tiles
+PASS Diverse-library interval 1: the interval scheduler remains active
+DIVERSITY interval=1 visible=28 unique_before=28 unique_after=28
+PASS A large library retains a distinct cover on every visible tile after a 10-target interval
+PASS Diverse-library interval 2: requested count reaches the visible wall
+PASS Diverse-library interval 2: every selected tile is visible and selected only once
+PASS Diverse-library interval 2: exactly the selected tiles receive different cover URLs
+PASS Diverse-library interval 2: decoded cover images visibly change on exactly those tiles
+PASS Diverse-library interval 2: the interval scheduler remains active
+DIVERSITY interval=2 visible=28 unique_before=28 unique_after=28
+PASS A large library retains a distinct cover on every visible tile after a 10-target interval
+PASS Diverse-library interval 3: requested count reaches the visible wall
+PASS Diverse-library interval 3: every selected tile is visible and selected only once
+PASS Diverse-library interval 3: exactly the selected tiles receive different cover URLs
+PASS Diverse-library interval 3: decoded cover images visibly change on exactly those tiles
+PASS Diverse-library interval 3: the interval scheduler remains active
+DIVERSITY interval=3 visible=28 unique_before=28 unique_after=28
+PASS A large library retains a distinct cover on every visible tile after a 10-target interval
+PASS Diverse-library interval 4: requested count reaches the visible wall
+PASS Diverse-library interval 4: every selected tile is visible and selected only once
+PASS Diverse-library interval 4: exactly the selected tiles receive different cover URLs
+PASS Diverse-library interval 4: decoded cover images visibly change on exactly those tiles
+PASS Diverse-library interval 4: the interval scheduler remains active
+DIVERSITY interval=4 visible=28 unique_before=28 unique_after=28
+PASS A large library retains a distinct cover on every visible tile after a 10-target interval
+PASS Range lower endpoint: requested count reaches the visible wall
+PASS Range lower endpoint: every selected tile is visible and selected only once
+PASS Range lower endpoint: exactly the selected tiles receive different cover URLs
+PASS Range lower endpoint: decoded cover images visibly change on exactly those tiles
+PASS Range lower endpoint: the interval scheduler remains active
+PASS Range upper endpoint: requested count reaches the visible wall
+PASS Range upper endpoint: every selected tile is visible and selected only once
+PASS Range upper endpoint: exactly the selected tiles receive different cover URLs
+PASS Range upper endpoint: decoded cover images visibly change on exactly those tiles
+PASS Range upper endpoint: the interval scheduler remains active
+PASS Fixed-count interval: requested count reaches the visible wall
+PASS Fixed-count interval: every selected tile is visible and selected only once
+PASS Fixed-count interval: exactly the selected tiles receive different cover URLs
+PASS Fixed-count interval: decoded cover images visibly change on exactly those tiles
+PASS Fixed-count interval: the interval scheduler remains active
+PASS Minimum allowed fixed count: requested count reaches the visible wall
+PASS Minimum allowed fixed count: every selected tile is visible and selected only once
+PASS Minimum allowed fixed count: exactly the selected tiles receive different cover URLs
+PASS Minimum allowed fixed count: decoded cover images visibly change on exactly those tiles
+PASS Minimum allowed fixed count: the interval scheduler remains active
+PASS Maximum allowed count capped to the wall: requested count reaches the visible wall
+PASS Maximum allowed count capped to the wall: every selected tile is visible and selected only once
+PASS Maximum allowed count capped to the wall: exactly the selected tiles receive different cover URLs
+PASS Maximum allowed count capped to the wall: decoded cover images visibly change on exactly those tiles
+PASS Maximum allowed count capped to the wall: the interval scheduler remains active
+PASS Both library covers are already displayed before the small-library test
+PASS Two-cover library already filling the wall: requested count reaches the visible wall
+PASS Two-cover library already filling the wall: every selected tile is visible and selected only once
+PASS Two-cover library already filling the wall: exactly the selected tiles receive different cover URLs
+PASS Two-cover library already filling the wall: decoded cover images visibly change on exactly those tiles
+PASS Two-cover library already filling the wall: the interval scheduler remains active
+PASS The process can exercise the public Reduce Motion preference without changing system settings
+PASS Reduced-motion batch: requested count reaches the visible wall
+PASS Reduced-motion batch: every selected tile is visible and selected only once
+PASS Reduced-motion batch: exactly the selected tiles receive different cover URLs
+PASS Reduced-motion batch: decoded cover images visibly change on exactly those tiles
+PASS Reduced-motion batch: the interval scheduler remains active
+PASS Reduce Motion changes every selected tile instantly without transition overlays or animations
+PASS A single unique cover, including duplicate records, produces no fake changes
+PASS One-cover libraries keep their scheduler available for later data
+PASS The small-wall fixture has fewer visible tiles than the configured minimum
+PASS Small-wall visible-count cap: requested count reaches the visible wall
+PASS Small-wall visible-count cap: every selected tile is visible and selected only once
+PASS Small-wall visible-count cap: exactly the selected tiles receive different cover URLs
+PASS Small-wall visible-count cap: decoded cover images visibly change on exactly those tiles
+PASS Small-wall visible-count cap: the interval scheduler remains active
+PASS Failed-image interval still selects two different visible cells
+PASS Batch image failures retain existing covers and leave the same scheduler running
+PASS Stopped renderers perform no batch work or image changes
+
+Artwork batch renderer assertions: 75; failures: 0
