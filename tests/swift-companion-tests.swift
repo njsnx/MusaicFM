@@ -420,11 +420,21 @@ private struct SwiftCompanionTests {
 
         controller.showWindow(nil)
         model.onError = { errors.append($0.localizedDescription) }
+        let readsBeforeClosingSource = preview.operations.count
         model.selectMode(0)
         model.lastfmUser = "fixture-close-during-read"
         model.lastfmChanged()
-        await settle(milliseconds: 400)
-        guard let closingRequest = preview.operations.last else { fatalError("Missing closing request") }
+        let closingSource = preferences.selectedSourceIdentifier() ?? ""
+        // A fixed delay can resume before a debounced task that started late on
+        // a busy main actor. Require this source's new active read, rather than
+        // accidentally exercising an older completed operation from the ledger.
+        let closingReadStarted = await waitForCondition {
+            guard preview.operations.count > readsBeforeClosingSource, let operation = preview.operations.last else { return false }
+            return operation.source == closingSource && !operation.finished && !operation.cancelled
+        }
+        guard closingReadStarted, let closingRequest = preview.operations.last else {
+            fatalError("The new closing-source artwork read did not start before the fixture deadline")
+        }
         preview.synchronouslyCancel = false
         let beforeClose = try Data(contentsOf: snapshotURL)
         window.close()
@@ -510,6 +520,17 @@ private struct SwiftCompanionTests {
         try? await Task.sleep(for: .milliseconds(milliseconds))
         flushLayout()
         await Task.yield()
+    }
+
+    @MainActor
+    private static func waitForCondition(_ predicate: () -> Bool) async -> Bool {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(3))
+        while !predicate(), clock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(20))
+            flushLayout()
+        }
+        return predicate()
     }
 
     @MainActor
