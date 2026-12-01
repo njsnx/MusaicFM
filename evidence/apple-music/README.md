@@ -24,7 +24,7 @@ The first read found 3,425 track IDs. It exposed Music's sparse `playedDate` res
 
 The live read-only probe samples at most five artworks, prioritizing cloud tracks. It records counts only; it never retains account names, playlist names, track IDs, titles, audio paths or audio content. A cloud track with no local audio location and readable artwork is a distinct acceptance check from merely seeing covers in Music.
 
-At 15:13 GMT, the desktop tool reported: “The Mac is locked and automatic unlock could not unlock it.” A request to unlock was sent; no subsequent live UI operation was attempted while waiting. Real artwork export, all-source UI checks, and the actual system-host preview remain pending desktop access. Generated fixture screenshots are not live Apple Music evidence.
+During this verification, the desktop tool reported: “The Mac is locked and automatic unlock could not unlock it.” A request to unlock was sent; no subsequent live UI operation was attempted while waiting. Real artwork export, all-source UI checks, and the actual system-host preview remain pending desktop access. Generated fixture screenshots are not live Apple Music evidence.
 
 ## Scope of proof
 
