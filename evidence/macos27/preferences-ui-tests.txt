@@ -35,6 +35,90 @@ PASS Closing authentication clears its nonce, verifier, and active attempt state
 PASS A valid-looking browser callback arriving after close cannot exchange tokens or reopen UI
 PASS An active verified callback reaches the held PKCE token exchange
 PASS A token-success callback arriving after close cannot clear artwork or switch the selected source
+PASS A verified root-slash callback reaches token exchange for the registered empty-path authority
+PASS Root-slash callback normalization preserves the original PKCE verifier
+PASS Verified Spotify access denial starts a fresh isolated sign-in attempt
+PASS Verified Spotify access denial reports its specific authentication error
+PASS Verified Spotify access denial never exchanges or stores credentials
+PASS Verified Spotify access denial clears the attempt and enables retry
+PASS Verified Spotify access denial does not expose callback credentials or untrusted provider text
+PASS A verified Spotify denial is distinguished from an unverifiable response
+PASS Verified Spotify configuration error starts a fresh isolated sign-in attempt
+PASS Verified Spotify configuration error reports its specific authentication error
+PASS Verified Spotify configuration error never exchanges or stores credentials
+PASS Verified Spotify configuration error clears the attempt and enables retry
+PASS Verified Spotify configuration error does not expose callback credentials or untrusted provider text
+PASS A known OAuth error has a safe actionable identifier
+PASS Unrecognised Spotify error starts a fresh isolated sign-in attempt
+PASS Unrecognised Spotify error reports its specific authentication error
+PASS Unrecognised Spotify error never exchanges or stores credentials
+PASS Unrecognised Spotify error clears the attempt and enables retry
+PASS Unrecognised Spotify error does not expose callback credentials or untrusted provider text
+PASS Contradictory Spotify code and error starts a fresh isolated sign-in attempt
+PASS Contradictory Spotify code and error reports its specific authentication error
+PASS Contradictory Spotify code and error never exchanges or stores credentials
+PASS Contradictory Spotify code and error clears the attempt and enables retry
+PASS Contradictory Spotify code and error does not expose callback credentials or untrusted provider text
+PASS Mismatched sign-in state starts a fresh isolated sign-in attempt
+PASS Mismatched sign-in state reports its specific authentication error
+PASS Mismatched sign-in state never exchanges or stores credentials
+PASS Mismatched sign-in state clears the attempt and enables retry
+PASS Mismatched sign-in state does not expose callback credentials or untrusted provider text
+PASS Unverified provider denial starts a fresh isolated sign-in attempt
+PASS Unverified provider denial reports its specific authentication error
+PASS Unverified provider denial never exchanges or stores credentials
+PASS Unverified provider denial clears the attempt and enables retry
+PASS Unverified provider denial does not expose callback credentials or untrusted provider text
+PASS Unexpected callback host starts a fresh isolated sign-in attempt
+PASS Unexpected callback host reports its specific authentication error
+PASS Unexpected callback host never exchanges or stores credentials
+PASS Unexpected callback host clears the attempt and enables retry
+PASS Unexpected callback host does not expose callback credentials or untrusted provider text
+PASS Unexpected callback path starts a fresh isolated sign-in attempt
+PASS Unexpected callback path reports its specific authentication error
+PASS Unexpected callback path never exchanges or stores credentials
+PASS Unexpected callback path clears the attempt and enables retry
+PASS Unexpected callback path does not expose callback credentials or untrusted provider text
+PASS Unexpected callback scheme starts a fresh isolated sign-in attempt
+PASS Unexpected callback scheme reports its specific authentication error
+PASS Unexpected callback scheme never exchanges or stores credentials
+PASS Unexpected callback scheme clears the attempt and enables retry
+PASS Unexpected callback scheme does not expose callback credentials or untrusted provider text
+PASS Unexpected callback port starts a fresh isolated sign-in attempt
+PASS Unexpected callback port reports its specific authentication error
+PASS Unexpected callback port never exchanges or stores credentials
+PASS Unexpected callback port clears the attempt and enables retry
+PASS Unexpected callback port does not expose callback credentials or untrusted provider text
+PASS Callback containing user information starts a fresh isolated sign-in attempt
+PASS Callback containing user information reports its specific authentication error
+PASS Callback containing user information never exchanges or stores credentials
+PASS Callback containing user information clears the attempt and enables retry
+PASS Callback containing user information does not expose callback credentials or untrusted provider text
+PASS Callback containing a fragment starts a fresh isolated sign-in attempt
+PASS Callback containing a fragment reports its specific authentication error
+PASS Callback containing a fragment never exchanges or stores credentials
+PASS Callback containing a fragment clears the attempt and enables retry
+PASS Callback containing a fragment does not expose callback credentials or untrusted provider text
+PASS Duplicate callback state starts a fresh isolated sign-in attempt
+PASS Duplicate callback state reports its specific authentication error
+PASS Duplicate callback state never exchanges or stores credentials
+PASS Duplicate callback state clears the attempt and enables retry
+PASS Duplicate callback state does not expose callback credentials or untrusted provider text
+PASS Duplicate callback code starts a fresh isolated sign-in attempt
+PASS Duplicate callback code reports its specific authentication error
+PASS Duplicate callback code never exchanges or stores credentials
+PASS Duplicate callback code clears the attempt and enables retry
+PASS Duplicate callback code does not expose callback credentials or untrusted provider text
+PASS Missing callback code starts a fresh isolated sign-in attempt
+PASS Missing callback code reports its specific authentication error
+PASS Missing callback code never exchanges or stores credentials
+PASS Missing callback code clears the attempt and enables retry
+PASS Missing callback code does not expose callback credentials or untrusted provider text
+PASS Empty callback code starts a fresh isolated sign-in attempt
+PASS Empty callback code reports its specific authentication error
+PASS Empty callback code never exchanges or stores credentials
+PASS Empty callback code clears the attempt and enables retry
+PASS Empty callback code does not expose callback credentials or untrusted provider text
 
-Preferences UI assertions: 37; failures: 0
+Preferences UI assertions: 121; failures: 0
 Evidence uses the actual native controller/nib and labelled local artwork fixtures. Provider refresh is held/injected; no live login, personal defaults, Keychain, or lock-screen host is exercised.
