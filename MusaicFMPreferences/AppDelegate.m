@@ -34,7 +34,7 @@
 
     NSWindow *window = self.preferences.window;
     window.styleMask = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable;
-    window.title = @"MusaicFM Preferences";
+    window.title = @"MusaicFM Settings";
     [window center];
     [window makeKeyAndOrderFront:nil];
     [self.window close];

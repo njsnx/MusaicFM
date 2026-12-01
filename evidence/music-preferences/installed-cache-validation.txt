@@ -1,0 +1,16 @@
+Installed Release cache verification — 2026-12-01
+App version 1.5.0 (17), normal installed preferences helper.
+Mode 4 = Spotify liked songs; mode 6 = Apple Music all albums.
+
+The initial Spotify cache was older than 15 minutes and refreshed once.
+The first Apple Music selection loaded 96 albums. Returning to Spotify and
+Apple Music then produced cache hits, with no intervening provider-start.
+This is a bounded live observation; TTL expiry, explicit refresh, failure
+cooldown, cancellation and account isolation are also covered by fixture tests.
+
+2026-12-01 16:52:42.359 I  MusaicFMPreferences[53371:16484a] [com.obrhoff.MusaicFM:ArtworkRefresh] mode=4 outcome=expired count=125 age=1496
+2026-12-01 16:52:42.360 I  MusaicFMPreferences[53371:16484a] [com.obrhoff.MusaicFM:ArtworkRefresh] mode=4 outcome=provider-start count=125 age=1496
+2026-12-01 16:52:58.569 I  MusaicFMPreferences[53371:16484a] [com.obrhoff.MusaicFM:ArtworkRefresh] mode=6 outcome=miss count=0 age=1683
+2026-12-01 16:52:58.569 I  MusaicFMPreferences[53371:16484a] [com.obrhoff.MusaicFM:ArtworkRefresh] mode=6 outcome=provider-start count=0 age=1683
+2026-12-01 16:53:36.880 I  MusaicFMPreferences[53371:16484a] [com.obrhoff.MusaicFM:ArtworkRefresh] mode=4 outcome=hit count=125 age=52
+2026-12-01 16:53:40.254 I  MusaicFMPreferences[53371:16484a] [com.obrhoff.MusaicFM:ArtworkRefresh] mode=6 outcome=hit count=96 age=38

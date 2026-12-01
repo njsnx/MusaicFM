@@ -14,6 +14,10 @@ typedef NS_ENUM (NSUInteger, MusaicAnimation) {
     MusaicAnimationNone = 0,
     MusaicAnimationFade = 1,
     MusaicAnimationFlip = 2,
+    MusaicAnimationSlideLeft = 4,
+    MusaicAnimationSlideRight = 8,
+    MusaicAnimationSlideUp = 16,
+    MusaicAnimationSlideDown = 32,
 };
 
 @interface MusaicItem : NSCollectionViewItem
@@ -23,5 +27,7 @@ typedef NS_ENUM (NSUInteger, MusaicAnimation) {
 @property (nonatomic, assign, readonly) NSUInteger imageRequestGeneration;
 
 - (void)cancelImageLoad;
+- (void)displayImage:(NSImage *)image withAnimation:(MusaicAnimation)animation delay:(NSTimeInterval)delay;
+- (void)cancelArtworkTransition;
 
 @end

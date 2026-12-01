@@ -1,0 +1,92 @@
+PASS Fade: creates a clipped transition overlay
+PASS Fade: keeps the new cover as the coherent base image
+PASS Fade: retains outgoing and incoming cover layers
+PASS Fade: schedules the real animation after its requested stagger offset
+PASS Fade: preserves the outgoing cover throughout the delay
+PIXELS style=Fade samples=9604 opaque=1.000 red=0.000 blue=0.000 mixed=1.000 outside=0
+PASS Fade: presentation pixels keep the whole tile opaque at the midpoint
+PASS Fade: moving covers never paint outside the tile
+PASS Fade blends outgoing and incoming image pixels at its midpoint
+PASS Fade: cleans up within 0.9 seconds and leaves the new cover fully visible
+PASS Flip: creates a clipped transition overlay
+PASS Flip: keeps the new cover as the coherent base image
+PASS Flip: retains outgoing and incoming cover layers
+PASS Flip: schedules the real animation after its requested stagger offset
+PASS Flip: preserves the outgoing cover throughout the delay
+FLIP first-quarter m34=-0.00125 m11=0.917 m13=-0.398 red=1.000 blue=0.000
+PASS Flip rotates the real outgoing presentation layer in perspective during its first phase
+PIXELS style=Flip samples=9604 opaque=1.000 red=1.000 blue=0.000 mixed=0.000 outside=0
+LIMITATION Flip uses real presentation matrices for 3D geometry: renderInContext does not composite 3D transforms; visible compositor proof requires the separate live UI check.
+FLIP last-quarter m11=0.920 m13=0.391 red=1.000 blue=0.000
+PASS Flip rotates the real incoming presentation layer toward its final position during its second phase
+PASS Flip: cleans up within 0.9 seconds and leaves the new cover fully visible
+PASS Slide Left: creates a clipped transition overlay
+PASS Slide Left: keeps the new cover as the coherent base image
+PASS Slide Left: retains outgoing and incoming cover layers
+PASS Slide Left: schedules the real animation after its requested stagger offset
+PASS Slide Left: preserves the outgoing cover throughout the delay
+PIXELS style=Slide Left samples=9604 opaque=1.000 red=0.500 blue=0.500 mixed=0.000 outside=0
+PASS Slide Left: presentation pixels keep the whole tile opaque at the midpoint
+PASS Slide Left: moving covers never paint outside the tile
+PASS Slide Left: both actual cover colors share the midpoint without an empty strip
+PASS Slide Left: both presentation layers move in the requested direction and meet across the complete tile
+PASS Slide Left: cleans up within 0.9 seconds and leaves the new cover fully visible
+PASS Slide Right: creates a clipped transition overlay
+PASS Slide Right: keeps the new cover as the coherent base image
+PASS Slide Right: retains outgoing and incoming cover layers
+PASS Slide Right: schedules the real animation after its requested stagger offset
+PASS Slide Right: preserves the outgoing cover throughout the delay
+PIXELS style=Slide Right samples=9604 opaque=1.000 red=0.490 blue=0.500 mixed=0.010 outside=0
+PASS Slide Right: presentation pixels keep the whole tile opaque at the midpoint
+PASS Slide Right: moving covers never paint outside the tile
+PASS Slide Right: both actual cover colors share the midpoint without an empty strip
+PASS Slide Right: both presentation layers move in the requested direction and meet across the complete tile
+PASS Slide Right: cleans up within 0.9 seconds and leaves the new cover fully visible
+PASS Slide Up: creates a clipped transition overlay
+PASS Slide Up: keeps the new cover as the coherent base image
+PASS Slide Up: retains outgoing and incoming cover layers
+PASS Slide Up: schedules the real animation after its requested stagger offset
+PASS Slide Up: preserves the outgoing cover throughout the delay
+PIXELS style=Slide Up samples=9604 opaque=1.000 red=0.500 blue=0.500 mixed=0.000 outside=0
+PASS Slide Up: presentation pixels keep the whole tile opaque at the midpoint
+PASS Slide Up: moving covers never paint outside the tile
+PASS Slide Up: both actual cover colors share the midpoint without an empty strip
+PASS Slide Up: both presentation layers move in the requested direction and meet across the complete tile
+PASS Slide Up: cleans up within 0.9 seconds and leaves the new cover fully visible
+PASS Slide Down: creates a clipped transition overlay
+PASS Slide Down: keeps the new cover as the coherent base image
+PASS Slide Down: retains outgoing and incoming cover layers
+PASS Slide Down: schedules the real animation after its requested stagger offset
+PASS Slide Down: preserves the outgoing cover throughout the delay
+PIXELS style=Slide Down samples=9604 opaque=1.000 red=0.490 blue=0.500 mixed=0.010 outside=0
+PASS Slide Down: presentation pixels keep the whole tile opaque at the midpoint
+PASS Slide Down: moving covers never paint outside the tile
+PASS Slide Down: both actual cover colors share the midpoint without an empty strip
+PASS Slide Down: both presentation layers move in the requested direction and meet across the complete tile
+PASS Slide Down: cleans up within 0.9 seconds and leaves the new cover fully visible
+PASS Cancelling a delayed transition removes its overlay and retains the new base cover
+PASS A cancelled transition's late cleanup cannot remove a newer active transition
+PASS The replacement transition completes and cleans up normally
+PASS Cell reuse removes transition overlays and restores its placeholder coherently
+PASS Reuse rejects delayed work from the old cover transition
+PASS Reduce Motion updates the image instantly with no overlay, offset, or animation
+PASS A fixed style mask 1 applies that style to all five changed tiles
+PASS The real five-tile batch has distinct animation starts within the bounded stagger window
+PASS A fixed style mask 2 applies that style to all five changed tiles
+PASS The real five-tile batch has distinct animation starts within the bounded stagger window
+PASS A fixed style mask 4 applies that style to all five changed tiles
+PASS The real five-tile batch has distinct animation starts within the bounded stagger window
+PASS A fixed style mask 8 applies that style to all five changed tiles
+PASS The real five-tile batch has distinct animation starts within the bounded stagger window
+PASS A fixed style mask 16 applies that style to all five changed tiles
+PASS The real five-tile batch has distinct animation starts within the bounded stagger window
+PASS A fixed style mask 32 applies that style to all five changed tiles
+PASS The real five-tile batch has distinct animation starts within the bounded stagger window
+PASS Random transition selection uses only enabled single styles
+PASS Random transition selection uses only enabled single styles
+PASS Different deterministic random inputs select different enabled transition styles
+PASS A full ten-tile batch also gives every changed tile a distinct bounded stagger offset
+PASS Stopping a ten-tile batch removes every overlay and retains coherent new covers
+PASS A reduced-motion batch has no stagger offset or transition overlays
+
+Artwork transition assertions: 81; failures: 0

@@ -26,6 +26,16 @@ typedef NS_ENUM (NSUInteger, PreferencesMode) {
 FOUNDATION_EXPORT NSString *const MusaicFMPreferencesDidChangeNotification;
 FOUNDATION_EXPORT NSString *const MusaicFMSpotifyCredentialsDidChangeNotification;
 
+typedef NS_OPTIONS(NSUInteger, MusaicArtworkTransitionStyles) {
+    MusaicArtworkTransitionFade = 1,
+    MusaicArtworkTransitionFlip = 2,
+    MusaicArtworkTransitionSlideLeft = 4,
+    MusaicArtworkTransitionSlideRight = 8,
+    MusaicArtworkTransitionSlideUp = 16,
+    MusaicArtworkTransitionSlideDown = 32,
+    MusaicArtworkTransitionAll = 63
+};
+
 @interface Preferences : NSObject <NSSecureCoding>
 
 @property (nonatomic, readwrite, assign) PreferencesMode mode;
@@ -45,6 +55,9 @@ FOUNDATION_EXPORT NSString *const MusaicFMSpotifyCredentialsDidChangeNotificatio
 
 @property (nonatomic, readwrite, assign) NSInteger rows;
 @property (nonatomic, readwrite, assign) NSInteger delays;
+@property (nonatomic) NSInteger artworkChangesMinimum;
+@property (nonatomic) NSInteger artworkChangesMaximum;
+@property (nonatomic) NSUInteger artworkTransitionStyles;
 @property (nonatomic, readwrite, assign) NSInteger lastfmWeekly;
 
 @property (nonatomic, readwrite, strong) NSArray *artworks;
@@ -57,6 +70,18 @@ FOUNDATION_EXPORT NSString *const MusaicFMSpotifyCredentialsDidChangeNotificatio
 - (void)reload;
 - (void)validate;
 - (NSString *)selectedSourceIdentifier;
+// Helper-only source history. Nil means unknown/stale; an empty array is a
+// valid successful result. Freshness is measured from the provider success,
+// never from saving a row, delay, or transition change.
+- (NSArray *)cachedArtworkForSourceIdentifier:(NSString *)source;
+- (NSArray *)freshArtworkForSourceIdentifier:(NSString *)source now:(NSDate *)now;
+- (NSDate *)artworkLastSuccessForSourceIdentifier:(NSString *)source;
+- (NSDate *)retryAfterForSourceIdentifier:(NSString *)source now:(NSDate *)now;
+- (void)noteArtworkSuccess:(NSArray *)artworks forSourceIdentifier:(NSString *)source atDate:(NSDate *)date;
+- (void)noteArtworkFailure:(NSError *)error forSourceIdentifier:(NSString *)source atDate:(NSDate *)date;
+- (void)invalidateArtworkCacheForSourcePrefix:(NSString *)prefix;
+- (BOOL)saveRefreshedArtworks:(NSArray *)artworks forSourceIdentifier:(NSString *)source
+                      atDate:(NSDate *)date error:(NSError **)error;
 - (BOOL)importLegacySettingsFromURL:(NSURL *)url error:(NSError **)error;
 - (void)clear;
 - (void)clearSpotifyCredentials;

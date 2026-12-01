@@ -7,18 +7,32 @@
 #import <fcntl.h>
 #import <unistd.h>
 #import <errno.h>
+#import <CommonCrypto/CommonDigest.h>
+#import <math.h>
 
 NSString *const MusaicFMPreferencesDidChangeNotification = @"com.obrhoff.MusaicFM.preferencesDidChange";
 NSString *const MusaicFMSpotifyCredentialsDidChangeNotification = @"com.obrhoff.MusaicFM.spotifyCredentialsDidChange";
 static NSString *const ModuleName = @"com.obrhoff.musaicfm.preferences";
 static NSString *const CredentialService = @"com.obrhoff.MusaicFM.spotify";
 static const NSUInteger MaximumSnapshotBytes = 8 * 1024 * 1024;
+static const NSUInteger MaximumSourceCacheEntries = 8;
+static const NSUInteger MaximumSourceCacheRecords = 10000;
+static const NSUInteger MaximumSourceCacheEstimatedBytes = 4 * 1024 * 1024;
+static const NSTimeInterval ArtworkFreshnessInterval = 15 * 60;
+static const NSTimeInterval ArtworkFailureCooldown = 60;
+static BOOL FiniteArtworkCacheDate(id value) {
+    return [value isKindOfClass:NSDate.class] && isfinite([value timeIntervalSinceReferenceDate]);
+}
 
 @interface Preferences ()
 @property (nonatomic, readwrite) BOOL usesSharedSnapshot;
 @property (nonatomic, readwrite, strong) NSError *lastPersistenceError;
 @property (nonatomic, strong) NSError *credentialLoadError;
 @property (nonatomic) BOOL credentialsCleared;
+@property (nonatomic, strong) NSMutableDictionary<NSString *, NSDictionary *> *sourceArtworkCache;
+@property (nonatomic, strong) NSMutableDictionary<NSString *, NSDictionary *> *sourceArtworkFailures;
+@property (nonatomic, copy) NSData *lastWrittenHelperArchive;
+@property (nonatomic, copy) NSData *lastWrittenSnapshot;
 @end
 
 @implementation Preferences
@@ -139,13 +153,39 @@ static const NSUInteger MaximumSnapshotBytes = 8 * 1024 * 1024;
     return success;
 }
 
++ (BOOL)restorePrivateData:(NSData *)data replacingWrittenData:(NSData *)written name:(NSString *)name error:(NSError **)error {
+    if (!written) return YES; // This transaction never committed this store.
+    NSError *readError;
+    NSData *current = [self readPrivateFile:name error:&readError];
+    if (readError) { if (error) *error = readError; return NO; }
+    if ((data && [current isEqual:data]) || (!data && !current)) return YES;
+    if (![current isEqual:written]) {
+        if (error) *error = [self storageError:@"Another Preferences writer changed saved settings during the refresh. Reopen Preferences before saving again." code:EBUSY];
+        return NO;
+    }
+    if (data) return [self writePrivateData:data name:name error:error];
+    int directory = [self openDirectoryForWriting:NO error:error];
+    if (directory < 0) return NO;
+    struct stat info;
+    BOOL safe = fstatat(directory, name.fileSystemRepresentation, &info, AT_SYMLINK_NOFOLLOW) == 0 &&
+        S_ISREG(info.st_mode) && info.st_uid == geteuid() && !(info.st_mode & 0077);
+    BOOL success = safe && unlinkat(directory, name.fileSystemRepresentation, 0) == 0;
+    close(directory);
+    if (!success && error) *error = [self storageError:@"Previous screensaver settings could not be restored completely." code:EIO];
+    return success;
+}
+
 - (instancetype)init {
     if ((self = [super init])) {
         _rows = 4; _delays = 5;
+        _artworkChangesMinimum = 5; _artworkChangesMaximum = 10;
+        _artworkTransitionStyles = MusaicArtworkTransitionAll;
         _lastfmUser = @"obrhoff"; _lastfmTag = @"HipHop";
         _artworks = @[];
         _appleMusicPlaylistID = @""; _appleMusicPlaylistName = @""; _appleMusicLibraryID = @"";
         _appleMusicLimit = 5000;
+        _sourceArtworkCache = [NSMutableDictionary dictionary];
+        _sourceArtworkFailures = [NSMutableDictionary dictionary];
     }
     return self;
 }
@@ -156,6 +196,14 @@ static const NSUInteger MaximumSnapshotBytes = 8 * 1024 * 1024;
         _lastfmTag = [decoder decodeObjectOfClass:NSString.class forKey:@"lastfmTag"] ?: _lastfmTag;
         if ([decoder containsValueForKey:@"rows"]) _rows = [decoder decodeIntegerForKey:@"rows"];
         if ([decoder containsValueForKey:@"delays"]) _delays = [decoder decodeIntegerForKey:@"delays"];
+        if ([decoder containsValueForKey:@"artworkChangesMinimum"]) _artworkChangesMinimum = [decoder decodeIntegerForKey:@"artworkChangesMinimum"];
+        if ([decoder containsValueForKey:@"artworkChangesMaximum"]) _artworkChangesMaximum = [decoder decodeIntegerForKey:@"artworkChangesMaximum"];
+        if ([decoder containsValueForKey:@"artworkTransitionStyles"]) _artworkTransitionStyles = (NSUInteger)[decoder decodeIntegerForKey:@"artworkTransitionStyles"];
+        if (!Preferences.isScreenSaverHost && [decoder containsValueForKey:@"sourceArtworkCache"]) {
+            NSSet *classes = [NSSet setWithObjects:NSDictionary.class, NSArray.class, Artwork.class, NSString.class, NSURL.class, NSDate.class, NSNumber.class, nil];
+            NSDictionary *cache = [decoder decodeObjectOfClasses:classes forKey:@"sourceArtworkCache"];
+            if ([cache isKindOfClass:NSDictionary.class]) _sourceArtworkCache = cache.mutableCopy;
+        }
         _mode = [decoder decodeIntegerForKey:@"mode"];
         _lastfmWeekly = [decoder decodeIntegerForKey:@"lastfmWeekly"];
         _artworks = [decoder decodeObjectOfClasses:[NSSet setWithObjects:NSArray.class, Artwork.class, NSString.class, NSURL.class, nil] forKey:@"artworks"] ?: @[];
@@ -185,6 +233,10 @@ static const NSUInteger MaximumSnapshotBytes = 8 * 1024 * 1024;
     [encoder encodeInteger:self.appleMusicLimit forKey:@"appleMusicLimit"];
     [encoder encodeInteger:self.rows forKey:@"rows"];
     [encoder encodeInteger:self.delays forKey:@"delays"];
+    [encoder encodeInteger:self.artworkChangesMinimum forKey:@"artworkChangesMinimum"];
+    [encoder encodeInteger:self.artworkChangesMaximum forKey:@"artworkChangesMaximum"];
+    [encoder encodeInteger:(NSInteger)self.artworkTransitionStyles forKey:@"artworkTransitionStyles"];
+    if (!Preferences.isScreenSaverHost) [encoder encodeObject:self.sourceArtworkCache forKey:@"sourceArtworkCache"];
     [encoder encodeInteger:self.mode forKey:@"mode"];
     [encoder encodeInteger:self.lastfmWeekly forKey:@"lastfmWeekly"];
     [encoder encodeBool:self.spotifyUsesPKCE forKey:@"spotifyUsesPKCE"];
@@ -194,6 +246,10 @@ static const NSUInteger MaximumSnapshotBytes = 8 * 1024 * 1024;
 - (void)validate {
     self.rows = MIN(8, MAX(2, self.rows));
     self.delays = MIN(6, MAX(1, self.delays));
+    self.artworkChangesMinimum = MIN(50, MAX(1, self.artworkChangesMinimum));
+    self.artworkChangesMaximum = MAX(self.artworkChangesMinimum, MIN(50, MAX(1, self.artworkChangesMaximum)));
+    self.artworkTransitionStyles &= MusaicArtworkTransitionAll;
+    if (!self.artworkTransitionStyles) self.artworkTransitionStyles = MusaicArtworkTransitionAll;
     if (self.mode > PreferencesModeAppleMusicRecentlyPlayed || self.mode == PreferencesModeSpotifyArtists) self.mode = PreferencesModeLastFmUser;
     self.appleMusicLimit = MIN(5000, MAX(1, self.appleMusicLimit));
     if (![self.appleMusicPlaylistID isKindOfClass:NSString.class] || self.appleMusicPlaylistID.length > 255) self.appleMusicPlaylistID = @"";
@@ -216,6 +272,250 @@ static const NSUInteger MaximumSnapshotBytes = 8 * 1024 * 1024;
         }
     }
     self.artworks = valid.copy;
+    [self pruneSourceArtworkCache];
+}
+
++ (BOOL)validArtworkCacheSource:(id)source {
+    if (![source isKindOfClass:NSString.class] || ![source length] || [source length] > 2048) return NO;
+    return [source hasPrefix:@"lastfm:user:"] || [source hasPrefix:@"lastfm:tag:"] ||
+           [source hasPrefix:@"spotify:"] || [source hasPrefix:@"applemusic:v1:"];
+}
+
++ (NSUInteger)estimatedArtworkCacheBytes:(NSArray *)artworks {
+    NSUInteger bytes = 256;
+    for (Artwork *artwork in artworks) {
+        bytes += 128 + [artwork.artworkUrl.absoluteString lengthOfBytesUsingEncoding:NSUTF8StringEncoding];
+        if ([artwork.album isKindOfClass:NSString.class]) bytes += [artwork.album lengthOfBytesUsingEncoding:NSUTF8StringEncoding];
+        if ([artwork.artist isKindOfClass:NSString.class]) bytes += [artwork.artist lengthOfBytesUsingEncoding:NSUTF8StringEncoding];
+    }
+    return bytes;
+}
+
++ (BOOL)validArtworkCacheRecords:(id)artworks {
+    if (![artworks isKindOfClass:NSArray.class] || [artworks count] > 5000) return NO;
+    for (id item in artworks) {
+        if (![item isKindOfClass:Artwork.class]) return NO;
+        Artwork *artwork = item;
+        if (![artwork.artworkUrl isKindOfClass:NSURL.class] || !artwork.artworkUrl.absoluteString.length ||
+            artwork.artworkUrl.absoluteString.length > 8192 ||
+            ![@[@"http", @"https", @"file"] containsObject:artwork.artworkUrl.scheme.lowercaseString]) return NO;
+        if ((artwork.album && (![artwork.album isKindOfClass:NSString.class] || artwork.album.length > 4096)) ||
+            (artwork.artist && (![artwork.artist isKindOfClass:NSString.class] || artwork.artist.length > 4096))) return NO;
+    }
+    return YES;
+}
+
+- (void)removeLeastRecentlyUsedSourceCacheEntry {
+    NSString *oldest;
+    for (NSString *source in self.sourceArtworkCache) {
+        NSDate *date = self.sourceArtworkCache[source][@"lastAccess"];
+        NSDate *previous = oldest ? self.sourceArtworkCache[oldest][@"lastAccess"] : nil;
+        if (!oldest || [date compare:previous] == NSOrderedAscending ||
+            ([date isEqual:previous] && [source compare:oldest] == NSOrderedAscending)) oldest = source;
+    }
+    if (oldest) [self.sourceArtworkCache removeObjectForKey:oldest];
+}
+
+- (void)pruneSourceArtworkCache {
+    NSMutableDictionary *valid = [NSMutableDictionary dictionary];
+    NSDate *now = NSDate.date;
+    if ([self.sourceArtworkCache isKindOfClass:NSDictionary.class] && !Preferences.isScreenSaverHost && !self.usesSharedSnapshot) {
+        for (id source in self.sourceArtworkCache) {
+            id value = self.sourceArtworkCache[source];
+            if (![Preferences validArtworkCacheSource:source] || ![value isKindOfClass:NSDictionary.class]) continue;
+            NSArray *artworks = value[@"artworks"];
+            NSDate *fetched = value[@"fetchedAt"], *accessed = value[@"lastAccess"];
+            if (!FiniteArtworkCacheDate(fetched) || [fetched timeIntervalSinceDate:now] > 60 ||
+                ![Preferences validArtworkCacheRecords:artworks]) continue;
+            if (!FiniteArtworkCacheDate(accessed) || [accessed timeIntervalSinceDate:now] > 60) accessed = fetched;
+            valid[source] = @{@"artworks": artworks.copy, @"fetchedAt": fetched, @"lastAccess": accessed};
+        }
+    }
+    self.sourceArtworkCache = valid;
+    for (;;) {
+        NSUInteger records = 0, bytes = 0;
+        for (NSString *source in self.sourceArtworkCache) {
+            NSArray *artworks = self.sourceArtworkCache[source][@"artworks"];
+            records += artworks.count;
+            bytes += [source lengthOfBytesUsingEncoding:NSUTF8StringEncoding] + [Preferences estimatedArtworkCacheBytes:artworks];
+        }
+        if (self.sourceArtworkCache.count <= MaximumSourceCacheEntries && records <= MaximumSourceCacheRecords && bytes <= MaximumSourceCacheEstimatedBytes) break;
+        [self removeLeastRecentlyUsedSourceCacheEntry];
+    }
+}
+
++ (BOOL)cachedArtworkFilesAreAvailable:(NSArray *)artworks {
+    BOOL needsFiles = NO;
+    for (Artwork *artwork in artworks) if (artwork.artworkUrl.isFileURL) { needsFiles = YES; break; }
+    if (!needsFiles) return YES;
+    int parent = [self openDirectoryForWriting:NO error:nil];
+    if (parent < 0) return NO;
+    int directory = openat(parent, "artwork", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    close(parent);
+    struct stat info;
+    if (directory < 0 || fstat(directory, &info) != 0 || !S_ISDIR(info.st_mode) || info.st_uid != geteuid() || (info.st_mode & 0077)) {
+        if (directory >= 0) close(directory);
+        return NO;
+    }
+    NSString *expectedParent = [[self.sharedSnapshotURL.URLByDeletingLastPathComponent.path stringByAppendingPathComponent:@"artwork"] stringByStandardizingPath];
+    BOOL valid = YES;
+    NSUInteger verifiedBytes = 0;
+    NSMutableSet<NSString *> *verifiedNames = [NSMutableSet set];
+    for (Artwork *artwork in artworks) {
+        NSURL *url = artwork.artworkUrl;
+        if (!url.isFileURL) continue;
+        NSString *name = url.lastPathComponent;
+        if (!name.length || ![url.URLByDeletingLastPathComponent.path.stringByStandardizingPath isEqualToString:expectedParent] ||
+            fstatat(directory, name.fileSystemRepresentation, &info, AT_SYMLINK_NOFOLLOW) != 0 ||
+            !S_ISREG(info.st_mode) || info.st_uid != geteuid() || (info.st_mode & 0077) ||
+            info.st_nlink != 1 || info.st_size < 1 || info.st_size > 4 * 1024 * 1024) { valid = NO; break; }
+        if ([verifiedNames containsObject:name]) continue;
+        verifiedBytes += (NSUInteger)info.st_size;
+        if (verifiedBytes > 512ULL * 1024 * 1024) { valid = NO; break; }
+        NSString *stem = name.stringByDeletingPathExtension;
+        NSCharacterSet *notHex = [[NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdef"] invertedSet];
+        if (![name.pathExtension isEqualToString:@"jpg"] || stem.length != CC_SHA256_DIGEST_LENGTH * 2 ||
+            [stem rangeOfCharacterFromSet:notHex].location != NSNotFound) { valid = NO; break; }
+        int file = openat(directory, name.fileSystemRepresentation, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
+        struct stat opened;
+        if (file < 0 || fstat(file, &opened) != 0 || opened.st_dev != info.st_dev || opened.st_ino != info.st_ino ||
+            opened.st_size != info.st_size || !S_ISREG(opened.st_mode) || opened.st_uid != geteuid() ||
+            (opened.st_mode & 0077) || opened.st_nlink != 1) {
+            if (file >= 0) close(file); valid = NO; break;
+        }
+        CC_SHA256_CTX hash;
+        CC_SHA256_Init(&hash);
+        unsigned char buffer[16384];
+        ssize_t count; off_t bytes = 0;
+        while ((count = read(file, buffer, sizeof(buffer))) != 0) {
+            if (count < 0 && errno == EINTR) continue;
+            if (count < 0) break;
+            bytes += count;
+            if (bytes > opened.st_size) break;
+            CC_SHA256_Update(&hash, buffer, (CC_LONG)count);
+        }
+        close(file);
+        if (count < 0 || bytes != opened.st_size) { valid = NO; break; }
+        unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+        CC_SHA256_Final(digest, &hash);
+        NSMutableString *actual = [NSMutableString string];
+        for (NSUInteger index = 0; index < sizeof(digest); index++) [actual appendFormat:@"%02x", digest[index]];
+        if (![actual isEqualToString:stem]) { valid = NO; break; }
+        [verifiedNames addObject:name];
+    }
+    close(directory);
+    return valid;
+}
+
+- (NSArray *)cachedArtworkForSourceIdentifier:(NSString *)source {
+    if (![Preferences validArtworkCacheSource:source] || self.usesSharedSnapshot || Preferences.isScreenSaverHost) return nil;
+    NSDictionary *entry = self.sourceArtworkCache[source];
+    NSArray *artworks = entry[@"artworks"];
+    if (!entry || ![Preferences cachedArtworkFilesAreAvailable:artworks]) return nil;
+    NSMutableDictionary *accessed = entry.mutableCopy;
+    accessed[@"lastAccess"] = NSDate.date;
+    self.sourceArtworkCache[source] = accessed.copy;
+    return artworks;
+}
+
+- (NSArray *)freshArtworkForSourceIdentifier:(NSString *)source now:(NSDate *)now {
+    NSDate *fetched = [self artworkLastSuccessForSourceIdentifier:source];
+    if (!FiniteArtworkCacheDate(now) || !fetched) return nil;
+    NSTimeInterval age = [now timeIntervalSinceDate:fetched];
+    if (age < -60 || age >= ArtworkFreshnessInterval) return nil;
+    return [self cachedArtworkForSourceIdentifier:source];
+}
+
+- (NSDate *)artworkLastSuccessForSourceIdentifier:(NSString *)source {
+    if (![Preferences validArtworkCacheSource:source] || self.usesSharedSnapshot || Preferences.isScreenSaverHost) return nil;
+    NSDate *date = self.sourceArtworkCache[source][@"fetchedAt"];
+    return FiniteArtworkCacheDate(date) ? date : nil;
+}
+
+- (NSDate *)retryAfterForSourceIdentifier:(NSString *)source now:(NSDate *)now {
+    if (![Preferences validArtworkCacheSource:source] || !FiniteArtworkCacheDate(now)) return nil;
+    NSDate *failed = self.sourceArtworkFailures[source][@"failedAt"];
+    if (!FiniteArtworkCacheDate(failed)) { [self.sourceArtworkFailures removeObjectForKey:source]; return nil; }
+    NSTimeInterval age = [now timeIntervalSinceDate:failed];
+    if (age < -60 || age >= ArtworkFailureCooldown) { [self.sourceArtworkFailures removeObjectForKey:source]; return nil; }
+    return [failed dateByAddingTimeInterval:ArtworkFailureCooldown];
+}
+
+- (void)noteArtworkSuccess:(NSArray *)artworks forSourceIdentifier:(NSString *)source atDate:(NSDate *)date {
+    if (Preferences.isScreenSaverHost || self.usesSharedSnapshot || ![Preferences validArtworkCacheSource:source] ||
+        !FiniteArtworkCacheDate(date) || date.timeIntervalSinceNow > 60 || ![Preferences validArtworkCacheRecords:artworks]) return;
+    self.sourceArtworkCache[source] = @{@"artworks": artworks.copy, @"fetchedAt": date, @"lastAccess": NSDate.date};
+    [self.sourceArtworkFailures removeObjectForKey:source];
+    [self pruneSourceArtworkCache];
+}
+
+- (void)noteArtworkFailure:(NSError *)error forSourceIdentifier:(NSString *)source atDate:(NSDate *)date {
+    if (Preferences.isScreenSaverHost || self.usesSharedSnapshot || ![error isKindOfClass:NSError.class] ||
+        ![Preferences validArtworkCacheSource:source] || !FiniteArtworkCacheDate(date) || date.timeIntervalSinceNow > 60) return;
+    if (([error.domain isEqual:NSURLErrorDomain] && error.code == NSURLErrorCancelled) ||
+        ([error.domain isEqual:NSCocoaErrorDomain] && error.code == NSUserCancelledError) ||
+        ([error.domain isEqual:@"com.obrhoff.MusaicFM.AppleMusicLibrary"] && error.code == 5)) return;
+    self.sourceArtworkFailures[source] = @{@"failedAt": date};
+    for (NSString *key in self.sourceArtworkFailures.allKeys.copy)
+        if (!FiniteArtworkCacheDate(self.sourceArtworkFailures[key][@"failedAt"]) ||
+            [date timeIntervalSinceDate:self.sourceArtworkFailures[key][@"failedAt"]] >= ArtworkFailureCooldown) [self.sourceArtworkFailures removeObjectForKey:key];
+    while (self.sourceArtworkFailures.count > 32) {
+        NSString *oldest = [self.sourceArtworkFailures.allKeys sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
+            return [self.sourceArtworkFailures[a][@"failedAt"] compare:self.sourceArtworkFailures[b][@"failedAt"]];
+        }].firstObject;
+        [self.sourceArtworkFailures removeObjectForKey:oldest];
+    }
+}
+
+- (void)invalidateArtworkCacheForSourcePrefix:(NSString *)prefix {
+    if (![prefix isKindOfClass:NSString.class] || !prefix.length) return;
+    for (NSString *source in self.sourceArtworkCache.allKeys.copy) if ([source hasPrefix:prefix]) [self.sourceArtworkCache removeObjectForKey:source];
+    for (NSString *source in self.sourceArtworkFailures.allKeys.copy) if ([source hasPrefix:prefix]) [self.sourceArtworkFailures removeObjectForKey:source];
+}
+
+- (BOOL)saveRefreshedArtworks:(NSArray *)artworks forSourceIdentifier:(NSString *)source atDate:(NSDate *)date error:(NSError **)error {
+    if (Preferences.isScreenSaverHost || self.usesSharedSnapshot || ![source isEqual:self.selectedSourceIdentifier]) {
+        if (error) *error = [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorCancelled userInfo:nil];
+        return NO;
+    }
+    // A later snapshot or credential failure can follow a successful helper
+    // archive write. Capture both nonsecret stores before this transaction so
+    // a failed refresh cannot leave a newly fresh cache on disk.
+    NSError *captureError;
+    NSData *previousArchive;
+    id previousDefaults;
+    if (Preferences.testDirectory) previousArchive = [Preferences readPrivateFile:@"legacy-settings.archive" error:&captureError];
+    else previousDefaults = [[ScreenSaverDefaults defaultsForModuleWithName:ModuleName] objectForKey:@"settings"];
+    NSData *previousSnapshot = [Preferences readPrivateFile:@"settings.plist" error:&captureError];
+    if (captureError) { if (error) *error = captureError; return NO; }
+    NSArray *previousArtworks = self.artworks;
+    NSString *previousSource = self.artworkSourceIdentifier;
+    NSDictionary *previousCache = self.sourceArtworkCache.copy, *previousFailures = self.sourceArtworkFailures.copy;
+    self.artworks = artworks;
+    self.artworkSourceIdentifier = source;
+    [self noteArtworkSuccess:artworks forSourceIdentifier:source atDate:date];
+    NSError *saveError;
+    if ([self save:&saveError]) return YES;
+    self.artworks = previousArtworks; self.artworkSourceIdentifier = previousSource;
+    self.sourceArtworkCache = previousCache.mutableCopy; self.sourceArtworkFailures = previousFailures.mutableCopy;
+    NSError *restoreError;
+    BOOL restoredArchive;
+    if (Preferences.testDirectory) restoredArchive = [Preferences restorePrivateData:previousArchive replacingWrittenData:self.lastWrittenHelperArchive name:@"legacy-settings.archive" error:&restoreError];
+    else {
+        ScreenSaverDefaults *defaults = [ScreenSaverDefaults defaultsForModuleWithName:ModuleName];
+        id current = [defaults objectForKey:@"settings"];
+        restoredArchive = !self.lastWrittenHelperArchive || [current isEqual:previousDefaults];
+        if (!restoredArchive && [current isEqual:self.lastWrittenHelperArchive]) {
+            if (previousDefaults) [defaults setObject:previousDefaults forKey:@"settings"];
+            else [defaults removeObjectForKey:@"settings"];
+            restoredArchive = [defaults synchronize];
+        }
+    }
+    BOOL restoredSnapshot = [Preferences restorePrivateData:previousSnapshot replacingWrittenData:self.lastWrittenSnapshot name:@"settings.plist" error:&restoreError];
+    self.lastPersistenceError = restoredArchive && restoredSnapshot ? saveError : restoreError ?:
+        [Preferences storageError:@"The refresh failed and previous settings could not be restored completely. Reopen Preferences before saving again." code:EIO];
+    if (error) *error = self.lastPersistenceError;
+    return NO;
 }
 
 - (NSDictionary *)snapshot {
@@ -227,6 +527,8 @@ static const NSUInteger MaximumSnapshotBytes = 8 * 1024 * 1024;
     }
     return @{@"schemaVersion": @1, @"updatedAt": NSDate.date,
              @"rows": @(self.rows), @"delays": @(self.delays), @"mode": @(self.mode),
+             @"artworkChangesMinimum": @(self.artworkChangesMinimum), @"artworkChangesMaximum": @(self.artworkChangesMaximum),
+             @"artworkTransitionStyles": @(self.artworkTransitionStyles),
              @"lastfmWeekly": @(self.lastfmWeekly), @"lastfmUser": self.lastfmUser,
              @"lastfmTag": self.lastfmTag, @"artworks": artwork,
              @"artworkSource": self.artworkSourceIdentifier ?: @"",
@@ -250,6 +552,9 @@ static const NSUInteger MaximumSnapshotBytes = 8 * 1024 * 1024;
     NSDictionary *dict = object;
     if (![dict[@"schemaVersion"] isEqual:@1]) return NO;
     for (NSString *key in @[@"rows", @"delays", @"mode", @"lastfmWeekly"]) if (![dict[key] isKindOfClass:NSNumber.class]) return NO;
+    for (NSString *key in @[@"artworkChangesMinimum", @"artworkChangesMaximum"])
+        if (dict[key] && ![dict[key] isKindOfClass:NSNumber.class]) return NO;
+    if (dict[@"artworkTransitionStyles"] && ![dict[@"artworkTransitionStyles"] isKindOfClass:NSNumber.class]) return NO;
     if (![dict[@"lastfmUser"] isKindOfClass:NSString.class] || ![dict[@"lastfmTag"] isKindOfClass:NSString.class] ||
         ![dict[@"artworks"] isKindOfClass:NSArray.class]) return NO;
     NSMutableArray *artworks = [NSMutableArray new];
@@ -263,6 +568,9 @@ static const NSUInteger MaximumSnapshotBytes = 8 * 1024 * 1024;
         if (artworks.count == 5000) break;
     }
     self.rows = [dict[@"rows"] integerValue]; self.delays = [dict[@"delays"] integerValue];
+    self.artworkChangesMinimum = dict[@"artworkChangesMinimum"] ? [dict[@"artworkChangesMinimum"] integerValue] : 5;
+    self.artworkChangesMaximum = dict[@"artworkChangesMaximum"] ? [dict[@"artworkChangesMaximum"] integerValue] : 10;
+    self.artworkTransitionStyles = dict[@"artworkTransitionStyles"] ? [dict[@"artworkTransitionStyles"] unsignedIntegerValue] : MusaicArtworkTransitionAll;
     self.mode = [dict[@"mode"] unsignedIntegerValue]; self.lastfmWeekly = [dict[@"lastfmWeekly"] integerValue];
     self.lastfmUser = dict[@"lastfmUser"]; self.lastfmTag = dict[@"lastfmTag"]; self.artworks = artworks;
     self.artworkSourceIdentifier = [dict[@"artworkSource"] isKindOfClass:NSString.class] ? dict[@"artworkSource"] : nil;
@@ -273,6 +581,8 @@ static const NSUInteger MaximumSnapshotBytes = 8 * 1024 * 1024;
     self.spotifyToken = nil; self.spotifyRefresh = nil; self.spotifyCode = nil;
     self.lastfmAPIKey = nil;
     self.usesSharedSnapshot = YES;
+    [self.sourceArtworkCache removeAllObjects];
+    [self.sourceArtworkFailures removeAllObjects];
     [self validate];
     return YES;
 }
@@ -346,7 +656,8 @@ static const NSUInteger MaximumSnapshotBytes = 8 * 1024 * 1024;
 }
 
 - (void)copySettings:(Preferences *)settings {
-    for (NSString *key in @[@"rows", @"delays", @"mode", @"lastfmWeekly", @"lastfmUser", @"lastfmTag", @"artworks", @"artworkSourceIdentifier", @"appleMusicPlaylistID", @"appleMusicPlaylistName", @"appleMusicLibraryID", @"appleMusicLimit", @"spotifyToken", @"spotifyRefresh", @"spotifyCode", @"spotifyUsesPKCE"]) [self setValue:[settings valueForKey:key] forKey:key];
+    for (NSString *key in @[@"rows", @"delays", @"artworkChangesMinimum", @"artworkChangesMaximum", @"artworkTransitionStyles", @"mode", @"lastfmWeekly", @"lastfmUser", @"lastfmTag", @"artworks", @"artworkSourceIdentifier", @"appleMusicPlaylistID", @"appleMusicPlaylistName", @"appleMusicLibraryID", @"appleMusicLimit", @"spotifyToken", @"spotifyRefresh", @"spotifyCode", @"spotifyUsesPKCE"]) [self setValue:[settings valueForKey:key] forKey:key];
+    self.sourceArtworkCache = settings.sourceArtworkCache.mutableCopy ?: [NSMutableDictionary dictionary];
 }
 
 - (void)reload {
@@ -367,7 +678,7 @@ static const NSUInteger MaximumSnapshotBytes = 8 * 1024 * 1024;
         if ([stored isKindOfClass:NSData.class]) archive = stored;
     }
     if (archive.length && archive.length <= MaximumSnapshotBytes) {
-        NSSet *classes = [NSSet setWithObjects:Preferences.class, Artwork.class, NSArray.class, NSString.class, NSURL.class, NSNumber.class, nil];
+        NSSet *classes = [NSSet setWithObjects:Preferences.class, Artwork.class, NSArray.class, NSDictionary.class, NSDate.class, NSString.class, NSURL.class, NSNumber.class, nil];
         @try {
             Preferences *settings = [NSKeyedUnarchiver unarchivedObjectOfClasses:classes fromData:archive error:nil];
             if ([settings isKindOfClass:Preferences.class]) [self copySettings:settings];
@@ -382,6 +693,8 @@ static const NSUInteger MaximumSnapshotBytes = 8 * 1024 * 1024;
 }
 
 - (BOOL)save:(NSError **)error {
+    self.lastWrittenHelperArchive = nil;
+    self.lastWrittenSnapshot = nil;
     [self validate];
     NSError *failure;
     if (!Preferences.isScreenSaverHost && self.credentialLoadError) {
@@ -390,17 +703,28 @@ static const NSUInteger MaximumSnapshotBytes = 8 * 1024 * 1024;
         return NO;
     }
     NSData *archive = [NSKeyedArchiver archivedDataWithRootObject:self requiringSecureCoding:YES error:&failure];
+    while (archive.length > MaximumSnapshotBytes && self.sourceArtworkCache.count) {
+        [self removeLeastRecentlyUsedSourceCacheEntry];
+        archive = [NSKeyedArchiver archivedDataWithRootObject:self requiringSecureCoding:YES error:&failure];
+    }
+    if (archive.length > MaximumSnapshotBytes) {
+        archive = nil;
+        failure = [Preferences storageError:@"Saved settings exceed the supported size." code:EFBIG];
+    }
     if (archive) {
-        if (Preferences.testDirectory) [Preferences writePrivateData:archive name:@"legacy-settings.archive" error:&failure];
+        if (Preferences.testDirectory) {
+            if ([Preferences writePrivateData:archive name:@"legacy-settings.archive" error:&failure]) self.lastWrittenHelperArchive = archive;
+        }
         else {
             ScreenSaverDefaults *defaults = [ScreenSaverDefaults defaultsForModuleWithName:ModuleName];
             [defaults setObject:archive forKey:@"settings"];
+            self.lastWrittenHelperArchive = archive;
             if (![defaults synchronize]) failure = [Preferences storageError:@"Could not save local screensaver settings." code:EIO];
         }
     }
     if (!failure && !Preferences.isScreenSaverHost) {
         NSData *snapshot = [NSPropertyListSerialization dataWithPropertyList:self.snapshot format:NSPropertyListBinaryFormat_v1_0 options:0 error:&failure];
-        if (snapshot) [Preferences writePrivateData:snapshot name:@"settings.plist" error:&failure];
+        if (snapshot && [Preferences writePrivateData:snapshot name:@"settings.plist" error:&failure]) self.lastWrittenSnapshot = snapshot;
     }
     // A new grant clears prior-account artwork before any new credentials become
     // durable. Never commit a new account's tokens alongside an older snapshot.
@@ -438,6 +762,8 @@ static const NSUInteger MaximumSnapshotBytes = 8 * 1024 * 1024;
         return NO;
     }
     self.lastPersistenceError = nil;
+    for (NSString *source in self.sourceArtworkFailures.allKeys.copy)
+        if ([source hasPrefix:@"lastfm:"]) [self.sourceArtworkFailures removeObjectForKey:source];
     return YES;
 }
 
@@ -465,7 +791,7 @@ static const NSUInteger MaximumSnapshotBytes = 8 * 1024 * 1024;
     }
     NSDictionary *plist = [NSPropertyListSerialization propertyListWithData:data options:0 format:nil error:nil];
     NSData *archive = [plist isKindOfClass:NSDictionary.class] && [plist[@"settings"] isKindOfClass:NSData.class] ? plist[@"settings"] : data;
-    NSSet *classes = [NSSet setWithObjects:Preferences.class, Artwork.class, NSArray.class, NSString.class, NSURL.class, NSNumber.class, nil];
+    NSSet *classes = [NSSet setWithObjects:Preferences.class, Artwork.class, NSArray.class, NSDictionary.class, NSDate.class, NSString.class, NSURL.class, NSNumber.class, nil];
     Preferences *imported;
     @try { imported = [NSKeyedUnarchiver unarchivedObjectOfClasses:classes fromData:archive error:error]; }
     @catch (NSException *exception) { imported = nil; }
@@ -478,6 +804,7 @@ static const NSUInteger MaximumSnapshotBytes = 8 * 1024 * 1024;
 }
 
 - (void)clearSpotifyCredentials {
+    [self invalidateArtworkCacheForSourcePrefix:@"spotify:"];
     self.spotifyToken = nil; self.spotifyRefresh = nil; self.spotifyCode = nil;
     self.spotifyUsesPKCE = NO;
     self.credentialsCleared = YES;

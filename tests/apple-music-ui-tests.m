@@ -14,6 +14,7 @@
 - (void)refreshAppleMusic:(id)sender;
 - (void)cancelAppleMusic:(id)sender;
 - (void)dismissViewController:(id)sender;
+- (void)loadAppleMusicPlaylistsThenScan:(BOOL)scan;
 @end
 
 @interface HeldMusicOperation : NSObject
@@ -261,37 +262,46 @@ int main(int argc, const char *argv[]) {
         NSUInteger scansBeforeLists = countOperations(@"artwork");
         finishPlaylistRequests();
         check(countOperations(@"artwork") == scansBeforeLists, @"Completing playlist discovery does not trigger a redundant artwork scan");
+        [controller setValue:[NSDate dateWithTimeIntervalSinceNow:-901] forKey:@"appleMusicPlaylistsLoadedAt"];
+        [(id)controller loadAppleMusicPlaylistsThenScan:NO];
+        BOOL backgroundCatalogWasLoading = pending(@"playlists") && [[controller valueForKey:@"appleMusicConnecting"] boolValue] &&
+            [status.stringValue containsString:@"Reading playlists"];
+        finishPlaylistRequests();
+        check(backgroundCatalogWasLoading && ![[controller valueForKey:@"appleMusicConnecting"] boolValue] &&
+              [status.stringValue containsString:@"Saved artwork"] && ![status.stringValue containsString:@"Reading playlists"] &&
+              saveButton.enabled && !cancelButton.enabled && countOperations(@"artwork") == scansBeforeLists,
+              @"Successful background playlist discovery restores the current source artwork status without another scan");
         // Cancellation publishes a synchronous terminal notification that redraws
         // popups from saved preferences. The requested value must survive that redraw.
-        [(id)controller refreshAppleMusic:refreshButton];
+        [(id)controller refreshAppleMusic:refreshButton]; finishPlaylistRequests();
         HeldMusicOperation *sourceBeingCancelled = pending(@"artwork");
         NSUInteger scansBeforeActiveSource = countOperations(@"artwork");
-        [sourcePopup selectItemWithTag:6]; [(id)controller appleMusicSourceChanged:sourcePopup];
+        [sourcePopup selectItemWithTag:6]; [(id)controller appleMusicSourceChanged:sourcePopup]; pump(0.4);
         check(sourceBeingCancelled != nil && sourceBeingCancelled.cancelled && preferences.mode == PreferencesModeAppleMusicLibrary &&
               sourcePopup.selectedItem.tag == 6 && countOperations(@"artwork") == scansBeforeActiveSource + 1,
               @"Source selection during an active artwork scan survives its synchronous cancellation redraw");
         HeldMusicOperation *limitBeingCancelled = pending(@"artwork");
         NSUInteger scansBeforeActiveLimit = countOperations(@"artwork");
-        [limitPopup selectItemWithTag:500]; [(id)controller appleMusicLimitChanged:limitPopup];
+        [limitPopup selectItemWithTag:500]; [(id)controller appleMusicLimitChanged:limitPopup]; pump(0.4);
         check(limitBeingCancelled != nil && limitBeingCancelled.cancelled && preferences.appleMusicLimit == 500 &&
               limitPopup.selectedItem.tag == 500 && countOperations(@"artwork") == scansBeforeActiveLimit + 1,
               @"Album-limit selection during an active artwork scan survives its synchronous cancellation redraw");
         deliver(pending(@"artwork"), cachedArtworks, nil); finishPlaylistRequests();
-        [sourcePopup selectItemWithTag:11]; [(id)controller appleMusicSourceChanged:sourcePopup];
+        [sourcePopup selectItemWithTag:11]; [(id)controller appleMusicSourceChanged:sourcePopup]; pump(0.4);
         deliver(pending(@"artwork"), cachedArtworks, nil); finishPlaylistRequests();
         NSUInteger scansBeforeLimit = countOperations(@"artwork");
-        [limitPopup selectItemWithTag:250]; [(id)controller appleMusicLimitChanged:limitPopup];
+        [limitPopup selectItemWithTag:250]; [(id)controller appleMusicLimitChanged:limitPopup]; pump(0.4);
         check(preferences.appleMusicLimit == 250 && countOperations(@"artwork") == scansBeforeLimit + 1,
               @"Changing the album limit updates settings and starts one replacement scan");
         deliver(pending(@"artwork"), cachedArtworks, nil); finishPlaylistRequests();
-        [sourcePopup selectItemWithTag:9]; [(id)controller appleMusicSourceChanged:sourcePopup]; finishPlaylistRequests();
+        [sourcePopup selectItemWithTag:9]; [(id)controller appleMusicSourceChanged:sourcePopup]; pump(0.4); finishPlaylistRequests();
         check(preferences.mode == PreferencesModeAppleMusicPlaylist && playlistPopup.enabled,
               @"Playlist source enables the playlist selector and selects mode 9");
         NSMenuItem *secondPlaylist = playlistItem(playlistPopup, @"FIXTURE-PLAYLIST-B");
         check(secondPlaylist != nil, @"Playlist discovery retains persistent identifiers alongside display names");
         if (secondPlaylist) [playlistPopup selectItem:secondPlaylist];
         NSData *beforePlaylistChange = [NSData dataWithContentsOfURL:Preferences.sharedSnapshotURL];
-        [(id)controller appleMusicPlaylistChanged:playlistPopup];
+        [(id)controller appleMusicPlaylistChanged:playlistPopup]; pump(0.4);
         check([preferences.appleMusicPlaylistID isEqual:@"FIXTURE-PLAYLIST-B"] &&
               [preferences.appleMusicPlaylistName isEqual:@"Weekend Fixture"],
               @"Changing a playlist updates its persistent ID and remembered display name");
@@ -306,17 +316,23 @@ int main(int argc, const char *argv[]) {
         check([[NSData dataWithContentsOfURL:Preferences.sharedSnapshotURL] isEqual:beforePlaylistChange] && preferences.artworks.count == 3,
               @"Failed changed-playlist scan preserves the last successful artwork snapshot");
         dismissSheet(window);
+        // Expire only the playlist catalog to exercise cancellation of a genuinely
+        // necessary query; ordinary Refresh reuses a fresh catalog for 15 minutes.
+        [controller setValue:[NSDate dateWithTimeIntervalSinceNow:-901] forKey:@"appleMusicPlaylistsLoadedAt"];
         [(id)controller refreshAppleMusic:refreshButton];
         HeldMusicOperation *obsoletePlaylists = pending(@"playlists");
         NSUInteger scansBeforeSwitch = countOperations(@"artwork");
-        [sourcePopup selectItemWithTag:10]; [(id)controller appleMusicSourceChanged:sourcePopup];
+        [sourcePopup selectItemWithTag:10]; [(id)controller appleMusicSourceChanged:sourcePopup]; pump(0.4);
         if (obsoletePlaylists.completion) obsoletePlaylists.completion(playlistFixture(), nil);
         pump(0.05);
         check(obsoletePlaylists != nil && obsoletePlaylists.cancelled && preferences.mode == PreferencesModeAppleMusicRecentlyAdded &&
               countOperations(@"artwork") == scansBeforeSwitch + 1,
               @"Changing source cancels pending playlist discovery and rejects its late completion without an extra scan");
         deliver(pending(@"artwork"), cachedArtworks, nil); finishPlaylistRequests();
-        [sourcePopup selectItemWithTag:9]; [(id)controller appleMusicSourceChanged:sourcePopup]; finishPlaylistRequests();
+        [sourcePopup selectItemWithTag:9]; [(id)controller appleMusicSourceChanged:sourcePopup]; pump(0.4); finishPlaylistRequests();
+        // The denied playlist now has a 60-second automatic retry cooldown.
+        // An explicit human Refresh deliberately retries before saving it.
+        [(id)controller refreshAppleMusic:refreshButton]; finishPlaylistRequests();
         deliver(pending(@"artwork"), cachedArtworks, nil); finishPlaylistRequests();
         NSUInteger scansBeforeSave = countOperations(@"artwork");
         [(id)controller dismissViewController:saveButton]; pump(0.05);
