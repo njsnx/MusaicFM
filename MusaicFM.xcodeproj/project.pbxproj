@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AF0301000000000000000001 /* SettingsLauncherController.m in Sources */ = {isa = PBXBuildFile; fileRef = AF0300000000000000000002 /* SettingsLauncherController.m */; };
+		AF0301000000000000000002 /* SettingsLauncherController.m in Sources */ = {isa = PBXBuildFile; fileRef = AF0300000000000000000002 /* SettingsLauncherController.m */; };
 		AF0201000000000000000001 /* MusaicSettingsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0200000000000000000001 /* MusaicSettingsModel.swift */; };
 		AF0201000000000000000002 /* MusaicSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0200000000000000000002 /* MusaicSettingsView.swift */; };
 		AF0201000000000000000003 /* MusaicSwiftSettingsController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0200000000000000000003 /* MusaicSwiftSettingsController.swift */; };
@@ -72,6 +74,8 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		AF0300000000000000000001 /* SettingsLauncherController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = SettingsLauncherController.h; sourceTree = "<group>"; };
+		AF0300000000000000000002 /* SettingsLauncherController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = SettingsLauncherController.m; sourceTree = "<group>"; };
 		AF0200000000000000000001 /* MusaicSettingsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusaicSettingsModel.swift; sourceTree = "<group>"; };
 		AF0200000000000000000002 /* MusaicSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusaicSettingsView.swift; sourceTree = "<group>"; };
 		AF0200000000000000000003 /* MusaicSwiftSettingsController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusaicSwiftSettingsController.swift; sourceTree = "<group>"; };
@@ -177,6 +181,8 @@
 		E11237FB1DE5059B005E6D06 /* Classes */ = {
 			isa = PBXGroup;
 			children = (
+				AF0300000000000000000001 /* SettingsLauncherController.h */,
+				AF0300000000000000000002 /* SettingsLauncherController.m */,
 				AF0100010000000000000001 /* AppleMusicLibrary.h */,
 				AF0100020000000000000002 /* AppleMusicLibrary.m */,
 				AF0100030000000000000003 /* AppleMusicArtworkStore.h */,
@@ -416,6 +422,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AF0301000000000000000001 /* SettingsLauncherController.m in Sources */,
 				E1D32D831DF2A86E0013574C /* Factory.m in Sources */,
 				953832882528F88B006B0F81 /* NSBundle+Bundle.m in Sources */,
 				E149F9991DD8C6F600D9E39F /* MusaicItem.m in Sources */,
@@ -434,6 +441,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AF0301000000000000000002 /* SettingsLauncherController.m in Sources */,
 				AF0201000000000000000001 /* MusaicSettingsModel.swift in Sources */,
 				AF0201000000000000000002 /* MusaicSettingsView.swift in Sources */,
 				AF0201000000000000000003 /* MusaicSwiftSettingsController.swift in Sources */,

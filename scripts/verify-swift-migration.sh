@@ -28,6 +28,7 @@ run_check batch-preferences bash tests/artwork-batch-preferences-tests.sh
 run_check source-cache bash tests/source-artwork-cache-tests.sh
 run_check source-cache-review bash tests/source-cache-review-tests.sh
 run_check renderer bash tests/run-renderer-tests.sh "$output/renderer"
+run_check settings-launcher bash tests/settings-launcher-tests.sh "$output/settings-launcher"
 run_check batch-renderer bash tests/artwork-batch-renderer-tests.sh
 run_check transitions bash tests/artwork-transition-tests.sh
 run_check cache-renderer bash tests/artwork-cache-renderer-tests.sh
