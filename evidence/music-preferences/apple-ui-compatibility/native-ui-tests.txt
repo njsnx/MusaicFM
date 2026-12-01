@@ -22,6 +22,7 @@ PASS Refresh Library starts a new intercepted scan after cancellation
 PASS Successful Music scan publishes private artwork with matching source provenance
 PASS Successful scan clears busy state and restores Save Settings
 PASS Completing playlist discovery does not trigger a redundant artwork scan
+PASS Successful background playlist discovery restores the current source artwork status without another scan
 PASS Source selection during an active artwork scan survives its synchronous cancellation redraw
 PASS Album-limit selection during an active artwork scan survives its synchronous cancellation redraw
 PASS Changing the album limit updates settings and starts one replacement scan
@@ -36,5 +37,5 @@ PASS Saving a known current Apple Music cache closes without starting another Mu
 PASS Saved host snapshot contains the selected playlist/library and private artwork metadata
 PASS Closing preferences cancels Music work and rejects late snapshot writes
 
-Apple Music native UI assertions: 37; failures: 0
+Apple Music native UI assertions: 38; failures: 0
 Uses the real native controller, preferences archive/snapshot, and private artwork store with synthetic images. Every Music provider operation is intercepted; no Music Apple Events, live library, personal settings, or Keychain are used.

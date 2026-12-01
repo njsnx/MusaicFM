@@ -2,7 +2,7 @@
 
 An album-art screensaver inspired by Apple's iTunes screensaver, using Apple Music, Spotify or Last.fm artwork. This fork targets **macOS 27 or later** and includes a standalone preferences app.
 
-![MusaicFM settings with live Apple Music artwork](evidence/music-preferences/live-apple-music-settings.png)
+![MusaicFM settings with live Spotify artwork](evidence/music-preferences/installed-spotify-settings.png)
 
 ## Build
 

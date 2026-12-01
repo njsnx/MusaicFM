@@ -1,0 +1,30 @@
+MusaicFM final installation validation
+Checked: 2026-12-01T16:58:15.854062+00:00
+
+Installed MusaicFMPreferences.app: version=1.5.0 build=17 identifier=com.obrhoff.MusaicFMPreferences strictSignature=PASS debugInfoKeys=0 UUIDs=[('64AA48B9-AB32-370D-841D-FEE0C6557203', 'arm64')]
+Release product MusaicFMPreferences.app: version=1.5.0 build=17 identifier=com.obrhoff.MusaicFMPreferences signature=not-finalized-before-packaging debugInfoKeys=0 UUIDs=[('64AA48B9-AB32-370D-841D-FEE0C6557203', 'arm64')]
+Installed/product executable UUID match: True
+Installed MusaicFM.saver: version=1.5.0 build=17 identifier=com.obrhoff.MusaicFM strictSignature=PASS debugInfoKeys=0 UUIDs=[('6C97CD9D-9DB9-32EE-811A-49912A76757C', 'arm64')]
+Release product MusaicFM.saver: version=1.5.0 build=17 identifier=com.obrhoff.MusaicFM signature=not-finalized-before-packaging debugInfoKeys=0 UUIDs=[('6C97CD9D-9DB9-32EE-811A-49912A76757C', 'arm64')]
+Installed/product executable UUID match: True
+ZIP MusaicFMPreferences.app: version=1.5.0 build=17 identifier=com.obrhoff.MusaicFMPreferences strictSignature=PASS debugInfoKeys=0 UUIDs=[('64AA48B9-AB32-370D-841D-FEE0C6557203', 'arm64')]
+ZIP/product executable UUID match: True
+ZIP MusaicFM.saver: version=1.5.0 build=17 identifier=com.obrhoff.MusaicFM strictSignature=PASS debugInfoKeys=0 UUIDs=[('6C97CD9D-9DB9-32EE-811A-49912A76757C', 'arm64')]
+ZIP/product executable UUID match: True
+
+Installed user savers: MusaicFM.saver
+Only current MusaicFM saver: True
+Final debug build: succeeded=True, warnings=0, errors=0
+Final release build: succeeded=True, warnings=0, errors=0
+
+Current native screensaver hosts:
+PID 61798 REG 1,17 133160 176025850 ~/Library/Screen Savers/MusaicFM.saver/Contents/Resources/Assets.car
+PID 61798 REG 1,17 1305200 176025855 ~/Library/Screen Savers/MusaicFM.saver/Contents/MacOS/MusaicFM
+PID 61813 REG 1,17 1305200 176025855 ~/Library/Screen Savers/MusaicFM.saver/Contents/MacOS/MusaicFM
+Installed saver current inode: 176025855
+2026-12-01 16:55:57.951 I  legacyScreenSaver[61798:16b495] [com.obrhoff.MusaicFM:Renderer] Started renderer host=1 sharedSnapshot=1 artworks=96 bounds=1512.0x982.0
+2026-12-01 16:56:01.218 I  legacyScreenSaver[61813:16b7d8] [com.obrhoff.MusaicFM:Renderer] Started renderer host=1 sharedSnapshot=1 artworks=96 bounds=0.0x0.0
+
+Raw DerivedData products are built with CODE_SIGNING_ALLOWED=NO. scripts/build.sh signs and strictly verifies staging copies before creating the ZIP; final installed and ZIP signatures pass. Raw product signatures are not distribution artifacts.
+
+No credential values or private source identifiers were inspected or included.
