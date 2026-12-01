@@ -1,5 +1,7 @@
 # macOS 27 validation
 
+This page preserves the original compatibility and PR checks. The subsequent Developer ID signed, Apple-notarized **1.5.0 (17)** publication is recorded in the [release evidence](../releases/1.5.0/README.md); the development-build statements below describe the earlier artifacts.
+
 Captured on 1 December 2026 using macOS 27.0.1 (26A434), Apple Silicon, and Xcode 27.3 beta (27C5020n), with the macOS 27.3 SDK. Both products target macOS 27.0 and use version 1.3.0/build 15.
 
 ## Screenshots

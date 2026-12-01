@@ -44,9 +44,33 @@ With Xcode and the macOS 27 SDK selected, run from the repository root:
 
 This builds both schemes and creates `build/MusaicFM-macOS27.zip` containing `MusaicFM.saver` and `MusaicFMPreferences.app`. The script builds the architectures supported by the selected SDK, signs the packaged copies locally with an ad-hoc identity, and verifies their signatures.
 
-For distribution, configure a Developer ID identity through `MUSAICFM_SIGN_IDENTITY` and complete notarization separately. The script does not notarize or publish a release.
+Local builds use ad-hoc signing by default. Set `MUSAICFM_SIGN_IDENTITY` to a Developer ID Application identity to sign a distribution candidate instead. `scripts/package.sh` signs staging copies outside the workspace, verifies both bundles and includes the project and dependency licenses. `scripts/build.sh` itself does not notarize or publish.
 
 In Xcode, use the **MusaicFMPreferences** scheme to configure and preview artwork. The **MusaicFM** scheme builds the saver plug-in; test it through System Settings in Apple's screensaver host. The old ScreenSaverEngine command-line launch scheme has been removed.
+
+## Publish a new version
+
+Version [1.5.0 is already published](https://github.com/njsnx/MusaicFM/releases/tag/v1.5.0). Its [release receipt](../evidence/releases/1.5.0/README.md) records the accepted Apple ticket, source commit, distribution checksum and public-download checks. Keep that tag and its ZIP unchanged. Changes made on `master` after publication belong in a later version.
+
+For a new release, update both targets to the same marketing version and build number, update `packaging/release-notes.md`, complete the applicable regression and live checks, then commit and push the release revision. Run from that clean checkout with GitHub CLI access, a Developer ID Application identity and a configured notarytool Keychain profile:
+
+```sh
+MUSAICFM_NOTARY_PROFILE=MusaicFM ./scripts/publish.sh
+```
+
+Set `MUSAICFM_SIGN_IDENTITY` explicitly if more than one Developer ID identity is available. The script builds and signs the archive, waits for Apple's notarization result, verifies that the accepted ticket covers the exact archive and both bundle hashes, staples the preferences app and creates the final ZIP. It publishes the GitHub release and updates `njsnx/homebrew-tap/Casks/musaicfm-modern.rb` with the final ZIP's SHA-256. The cask installs both products and requires Apple silicon and macOS 27 or later.
+
+If publication stops after Apple accepts the original `build/MusaicFM-macOS27.zip`, retain that file and the unchanged release checkout. `./scripts/publish.sh --resume` looks up the existing accepted submission through the notarytool profile rather than rebuilding or uploading again. The current scripts also support retrieving an accepted submission through configured `asc` CLI credentials:
+
+```sh
+MUSAICFM_NOTARY_BACKEND=asc ./scripts/publish.sh --resume
+```
+
+The ASC backend supports resuming an accepted archive only; it does not submit a new archive. Its status/log retrieval uses the existing App Store Connect CLI authentication, without copying credentials into the repository. The archive SHA-256 and both signed bundle hashes must match Apple's ticket before packaging continues.
+
+The ASC resume option was added after the `v1.5.0` tag. Use it for a future release whose committed scripts include that option and whose unchanged source revision produced the retained archive. For 1.5.0, the original publication used the equivalent verified ASC recovery recorded in its release receipt. Do not move its tag to acquire newer scripts.
+
+For an already published version, `publish.sh` requires HEAD to equal the existing release tag and reuses the public ZIP. A checkout of a later `master` commit deliberately fails this check. This prevents a documentation or script change from silently replacing published binaries. Keep ZIPs on GitHub Releases, the generated cask in the tap, and safe publication receipts under `evidence/releases/`; generated files under `build/` stay ignored.
 
 ## Run the regression suites
 

@@ -1,0 +1,38 @@
+{
+  "version": "1.5.0",
+  "build": "17",
+  "submission": "25e26eca-f7cc-4a3a-a07d-f0fb58cb4f9b",
+  "status": "Accepted",
+  "original_archive_sha256": "ae897ab5d7716e45c255294a238def36aac1c38ea32706f5815a2e4373fa1dfb",
+  "bundle_cdhashes": {
+    "MusaicFMPreferences.app": "1353b940c092080f053ab6229451040e6ccfeee8",
+    "MusaicFM.saver": "f516413279cdfbdcd593b905f27e286921f43e58"
+  },
+  "distribution_sha256": "17289526def58b475c0c3df8e9b02fe808c94d5727c4973eec7d3f7e10a77160",
+  "release_commit": "689f5913a8f11c9aafdafd719eaf82951ab448cf",
+  "verification_date": "2026-12-01",
+  "release_url": "https://github.com/njsnx/MusaicFM/releases/tag/v1.5.0",
+  "download_url": "https://github.com/njsnx/MusaicFM/releases/download/v1.5.0/MusaicFM-1.5.0-macOS27.zip",
+  "published_at": "2026-12-01T18:03:22Z",
+  "distribution_size_bytes": 1261756,
+  "cask_url": "https://github.com/njsnx/homebrew-tap/blob/3fa3ec9069503c4ed8cf4de40e1c9e5620c39d5f/Casks/musaicfm-modern.rb",
+  "cask_commit": "3fa3ec9069503c4ed8cf4de40e1c9e5620c39d5f",
+  "cask_blob_sha": "84f210c55e099d257be7a79513c89a59e48a5861",
+  "signing_identity": "Developer ID Application: HeyAye LTD (9AV85FH54X)",
+  "architecture": "arm64",
+  "minimum_macos": "27.0",
+  "verification": {
+    "accepted_log_retrieval": "asc notarization log via configured App Store Connect CLI credentials",
+    "original_archive_and_bundle_hashes_match_apple_ticket": true,
+    "unauthenticated_public_download_http_status": 200,
+    "public_download_sha256_matches_cask": true,
+    "both_downloaded_bundle_versions": "1.5.0 (17)",
+    "both_downloaded_bundle_strict_signatures": "pass",
+    "downloaded_preferences_app_stapled_ticket": "valid",
+    "preferences_app_gatekeeper_assessment": "accepted: Notarized Developer ID",
+    "homebrew_cask_metadata": "pass",
+    "homebrew_fetch": "pass",
+    "homebrew_install_uninstall": "not exercised",
+    "new_runtime_check_of_published_download": "not exercised"
+  }
+}

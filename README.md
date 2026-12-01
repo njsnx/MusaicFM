@@ -30,7 +30,7 @@ The installed **1.5.0 (17)** build, showing real artwork from Apple Music and Sp
 
 ## Get started
 
-This fork requires an **Apple silicon Mac running macOS 27 or later**. Version **1.5.0** is signed with Developer ID and notarized by Apple.
+This fork requires an **Apple silicon Mac running macOS 27 or later**. Version **1.5.0** is signed with Developer ID and notarized by Apple. See the [publication receipt](evidence/releases/1.5.0/README.md) for the signing, download and Homebrew checks.
 
 Install the screensaver and settings app with Homebrew:
 

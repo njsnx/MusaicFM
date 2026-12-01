@@ -1,0 +1,59 @@
+{
+  "logFormatVersion": 1,
+  "jobId": "25e26eca-f7cc-4a3a-a07d-f0fb58cb4f9b",
+  "status": "Accepted",
+  "statusSummary": "Ready for distribution",
+  "statusCode": 0,
+  "archiveFilename": "MusaicFM-macOS27.zip",
+  "uploadDate": "2026-12-01T17:17:10.823Z",
+  "sha256": "ae897ab5d7716e45c255294a238def36aac1c38ea32706f5815a2e4373fa1dfb",
+  "ticketContents": [
+    {
+      "path": "MusaicFM-macOS27.zip/MusaicFM-macOS27/MusaicFMPreferences.app/Contents/Resources/SDWebImage_SDWebImage.bundle",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "e2a37096584e4db4e44af8e5bb551559ab35072d",
+      "arch": null
+    },
+    {
+      "path": "MusaicFM-macOS27.zip/MusaicFM-macOS27/MusaicFMPreferences.app/Contents/Resources/SDWebImage_SDWebImage.bundle/Contents/Info.plist",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "05a88c7db21d572c893fa2a75e5732be53d17ba9"
+    },
+    {
+      "path": "MusaicFM-macOS27.zip/MusaicFM-macOS27/MusaicFMPreferences.app",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "1353b940c092080f053ab6229451040e6ccfeee8",
+      "arch": "arm64"
+    },
+    {
+      "path": "MusaicFM-macOS27.zip/MusaicFM-macOS27/MusaicFMPreferences.app/Contents/MacOS/MusaicFMPreferences",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "1353b940c092080f053ab6229451040e6ccfeee8",
+      "arch": "arm64"
+    },
+    {
+      "path": "MusaicFM-macOS27.zip/MusaicFM-macOS27/MusaicFM.saver/Contents/Resources/SDWebImage_SDWebImage.bundle",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "e2a37096584e4db4e44af8e5bb551559ab35072d",
+      "arch": null
+    },
+    {
+      "path": "MusaicFM-macOS27.zip/MusaicFM-macOS27/MusaicFM.saver/Contents/Resources/SDWebImage_SDWebImage.bundle/Contents/Info.plist",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "05a88c7db21d572c893fa2a75e5732be53d17ba9"
+    },
+    {
+      "path": "MusaicFM-macOS27.zip/MusaicFM-macOS27/MusaicFM.saver",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "f516413279cdfbdcd593b905f27e286921f43e58",
+      "arch": "arm64"
+    },
+    {
+      "path": "MusaicFM-macOS27.zip/MusaicFM-macOS27/MusaicFM.saver/Contents/MacOS/MusaicFM",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "f516413279cdfbdcd593b905f27e286921f43e58",
+      "arch": "arm64"
+    }
+  ],
+  "issues": null
+}

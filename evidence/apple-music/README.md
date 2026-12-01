@@ -1,5 +1,7 @@
 # Apple Music verification
 
+This page preserves the feature's development and PR checks. The subsequent Developer ID signed, Apple-notarized **1.5.0 (17)** publication is recorded in the [release evidence](../releases/1.5.0/README.md); it does not change the runtime scope of the earlier checks below.
+
 This feature builds on the merged macOS 27 compatibility and Spotify fixes from PR #1. The helper reads the personal Music library and exports artwork into a private cache. The system screensaver consumes the saved snapshot without sending Music Apple Events.
 
 ## Offline validation
