@@ -1,0 +1,108 @@
+Building for debugging...
+[1 / 5]
+Build complete! (0.26 secs)
+Test Suite 'All tests' started at 2026-12-01 19:14:38.732.
+Test Suite 'All tests' passed at 2026-12-01 19:14:38.734.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.002) seconds
+􀟈  Test run started.
+􀄵  Testing Library Version: 2501
+􀄵  Target Platform: arm64e-apple-macos14.0
+􀟈  Suite ArtworkSettingsTests started.
+􀟈  Suite SpotifyAuthenticationTests started.
+􀟈  Test numericSettingsClampAtInstalledBounds(_:) started.
+􀟈  Test reversedChangeRangeRaisesMaximumToMinimum() started.
+􀟈  Test legacyModeValuesRemainStable(_:) started.
+􀟈  Test transitionsKeepOnlyKnownBitsAndRecoverEmptySelection(_:) started.
+􀟈  Test identifiersMatchInstalledSourceCacheKeys() started.
+􀟈  Test decodingMissingFieldsUsesDefaultsAndUnknownModeRecovers() started.
+􀟈  Test newSettingsPreserveInstalledDefaults() started.
+􀟈  Test sourceServicesAreExplicit() started.
+􀟈  Test duplicateParametersAreRejectedIncludingUnknownNames(_:) started.
+􀟈  Test credentialFreeModelsRoundTripWithoutCredentialKeys() started.
+􀟈  Test oversizedIdentifiersAreClearedAndUserFieldsAreBounded() started.
+􀟈  Test maliciousProviderTextNeverAppearsInErrors() started.
+􀟈  Test unverifiedStateCannotAuthorizeOrReportTrustedDenial(_:) started.
+􀟈  Test unexpectedOriginCannotExchangeCodes(_:) started.
+􀟈  Test pkceMatchesRFC7636S256Example() started.
+􀟈  Test malformedTypesAreRejectedRatherThanSilentlyApplied() started.
+􀟈  Test verifiedDenialAndContradictoryResultsAreDistinct() started.
+􀟈  Test acceptedCallbackPreservesAuthorizationCode(_:) started.
+􀟈  Test generatedVerifierHasRequiredLengthAndAlphabet() started.
+􀟈  Test case passing 1 argument value → -1 to numericSettingsClampAtInstalledBounds(_:) started.
+􀟈  Test case passing 1 argument value → -9223372036854775808 to numericSettingsClampAtInstalledBounds(_:) started.
+􀟈  Test case passing 1 argument value → 6 to numericSettingsClampAtInstalledBounds(_:) started.
+􀟈  Test case passing 1 argument value → 2 to numericSettingsClampAtInstalledBounds(_:) started.
+􀟈  Test case passing 1 argument value → 1 to numericSettingsClampAtInstalledBounds(_:) started.
+􀟈  Test knownProviderErrorRemainsActionableWithoutUntrustedDescription() started.
+􀟈  Test case passing 1 argument value → 0 to numericSettingsClampAtInstalledBounds(_:) started.
+􀟈  Test case passing 1 argument mode → .lastfmUser to legacyModeValuesRemainStable(_:) started.
+􀟈  Test case passing 1 argument mode → .appleMusicLibrary to legacyModeValuesRemainStable(_:) started.
+􀟈  Test case passing 1 argument value → 4 to numericSettingsClampAtInstalledBounds(_:) started.
+􀟈  Test case passing 1 argument mode → .spotifyNewReleases to legacyModeValuesRemainStable(_:) started.
+􀟈  Test case passing 1 argument value → 8 to numericSettingsClampAtInstalledBounds(_:) started.
+􀟈  Test case passing 1 argument mode → .spotifyArtists to legacyModeValuesRemainStable(_:) started.
+􀟈  Test case passing 1 argument mode → .spotifyLikedSongs to legacyModeValuesRemainStable(_:) started.
+􀟈  Test case passing 1 argument mode → .lastfmTag to legacyModeValuesRemainStable(_:) started.
+􀟈  Test case passing 1 argument mode → .spotifyAlbums to legacyModeValuesRemainStable(_:) started.
+􀟈  Test case passing 1 argument value → 50 to numericSettingsClampAtInstalledBounds(_:) started.
+􀟈  Test case passing 1 argument mode → .appleMusicFavouriteAlbums to legacyModeValuesRemainStable(_:) started.
+􀟈  Test missingOrEmptyCodeCannotReachExchange(_:) started.
+􀟈  Test emptyExpectedStateIsNeverAccepted() started.
+􀟈  Test case passing 1 argument value → 9223372036854775807 to numericSettingsClampAtInstalledBounds(_:) started.
+􀟈  Test case passing 1 argument mode → .appleMusicFavouriteSongs to legacyModeValuesRemainStable(_:) started.
+􀟈  Test case passing 1 argument mode → .appleMusicPlaylist to legacyModeValuesRemainStable(_:) started.
+􀟈  Test case passing 1 argument raw → 0 to transitionsKeepOnlyKnownBitsAndRecoverEmptySelection(_:) started.
+􀟈  Test case passing 1 argument raw → 64 to transitionsKeepOnlyKnownBitsAndRecoverEmptySelection(_:) started.
+􀟈  Test case passing 1 argument mode → .appleMusicRecentlyPlayed to legacyModeValuesRemainStable(_:) started.
+􀟈  Test case passing 1 argument mode → .appleMusicRecentlyAdded to legacyModeValuesRemainStable(_:) started.
+􀟈  Test case passing 1 argument raw → 65 to transitionsKeepOnlyKnownBitsAndRecoverEmptySelection(_:) started.
+􀟈  Test case passing 1 argument raw → -1 to transitionsKeepOnlyKnownBitsAndRecoverEmptySelection(_:) started.
+􀟈  Test case passing 1 argument raw → 2 to transitionsKeepOnlyKnownBitsAndRecoverEmptySelection(_:) started.
+􀟈  Test nilCallbackIsRejected() started.
+􀟈  Test case passing 1 argument raw → 63 to transitionsKeepOnlyKnownBitsAndRecoverEmptySelection(_:) started.
+􀟈  Test case passing 1 argument query → "state=fixture-state&code=one&code=two" to duplicateParametersAreRejectedIncludingUnknownNames(_:) started.
+􀟈  Test case passing 1 argument query → "code=code" to unverifiedStateCannotAuthorizeOrReportTrustedDenial(_:) started.
+􀟈  Test case passing 1 argument query → "state=fixture-state&state=fixture-state&code=code" to duplicateParametersAreRejectedIncludingUnknownNames(_:) started.
+􀟈  Test case passing 1 argument query → "error=access_denied" to unverifiedStateCannotAuthorizeOrReportTrustedDenial(_:) started.
+􀟈  Test fixedPathCallbacksDoNotAcquireRootSlashException() started.
+􀟈  Test case passing 1 argument query → "state=wrong&code=code" to unverifiedStateCannotAuthorizeOrReportTrustedDenial(_:) started.
+􀟈  Test case passing 1 argument query → "state=fixture-state&code=one&unknown=one&unknown=two" to duplicateParametersAreRejectedIncludingUnknownNames(_:) started.
+􀟈  Test case passing 1 argument raw → "other://spotify?state=fixture-state&code=fixture-code" to unexpectedOriginCannotExchangeCodes(_:) started.
+􀟈  Test case passing 1 argument raw → "musaicfm://other?state=fixture-state&code=fixture-code" to unexpectedOriginCannotExchangeCodes(_:) started.
+􀟈  Test case passing 1 argument base → "musaicfm://spotify" to acceptedCallbackPreservesAuthorizationCode(_:) started.
+􀟈  Test case passing 1 argument base → "musaicfm://spotify/" to acceptedCallbackPreservesAuthorizationCode(_:) started.
+􀟈  Test case passing 1 argument raw → "musaicfm://spotify:443?state=fixture-state&code=fixture-code" to unexpectedOriginCannotExchangeCodes(_:) started.
+􀟈  Test case passing 1 argument base → "MUSAICFM://spotify" to acceptedCallbackPreservesAuthorizationCode(_:) started.
+􀟈  Test case passing 1 argument raw → "musaicfm://spotify/other?state=fixture-state&code=fixture-code" to unexpectedOriginCannotExchangeCodes(_:) started.
+􀟈  Test case passing 1 argument base → "musaicfm://spotify:0" to acceptedCallbackPreservesAuthorizationCode(_:) started.
+􀟈  Test case passing 1 argument raw → "musaicfm://user@spotify?state=fixture-state&code=fixture-code" to unexpectedOriginCannotExchangeCodes(_:) started.
+􀟈  Test case passing 1 argument raw → "musaicfm://spotify?state=fixture-state&code=fixture-code#fragment" to unexpectedOriginCannotExchangeCodes(_:) started.
+􁁛  Test reversedChangeRangeRaisesMaximumToMinimum() passed after 0.001 seconds.
+􀟈  Test case passing 1 argument query → "state=fixture-state" to missingOrEmptyCodeCannotReachExchange(_:) started.
+􁁛  Test numericSettingsClampAtInstalledBounds(_:) with 10 test cases passed after 0.002 seconds.
+􀟈  Test case passing 1 argument query → "state=fixture-state&code=" to missingOrEmptyCodeCannotReachExchange(_:) started.
+􁁛  Test identifiersMatchInstalledSourceCacheKeys() passed after 0.002 seconds.
+􁁛  Test legacyModeValuesRemainStable(_:) with 12 test cases passed after 0.002 seconds.
+􁁛  Test transitionsKeepOnlyKnownBitsAndRecoverEmptySelection(_:) with 6 test cases passed after 0.002 seconds.
+􁁛  Test newSettingsPreserveInstalledDefaults() passed after 0.001 seconds.
+􁁛  Test decodingMissingFieldsUsesDefaultsAndUnknownModeRecovers() passed after 0.002 seconds.
+􁁛  Test oversizedIdentifiersAreClearedAndUserFieldsAreBounded() passed after 0.001 seconds.
+􁁛  Test pkceMatchesRFC7636S256Example() passed after 0.001 seconds.
+􁁛  Test generatedVerifierHasRequiredLengthAndAlphabet() passed after 0.001 seconds.
+􁁛  Test sourceServicesAreExplicit() passed after 0.002 seconds.
+􁁛  Test maliciousProviderTextNeverAppearsInErrors() passed after 0.002 seconds.
+􁁛  Test acceptedCallbackPreservesAuthorizationCode(_:) with 4 test cases passed after 0.001 seconds.
+􁁛  Test unexpectedOriginCannotExchangeCodes(_:) with 6 test cases passed after 0.002 seconds.
+􁁛  Test unverifiedStateCannotAuthorizeOrReportTrustedDenial(_:) with 3 test cases passed after 0.002 seconds.
+􁁛  Test emptyExpectedStateIsNeverAccepted() passed after 0.001 seconds.
+􁁛  Test fixedPathCallbacksDoNotAcquireRootSlashException() passed after 0.001 seconds.
+􁁛  Test duplicateParametersAreRejectedIncludingUnknownNames(_:) with 3 test cases passed after 0.002 seconds.
+􁁛  Test verifiedDenialAndContradictoryResultsAreDistinct() passed after 0.002 seconds.
+􁁛  Test missingOrEmptyCodeCannotReachExchange(_:) with 2 test cases passed after 0.001 seconds.
+􁁛  Test knownProviderErrorRemainsActionableWithoutUntrustedDescription() passed after 0.002 seconds.
+􁁛  Test nilCallbackIsRejected() passed after 0.001 seconds.
+􁁛  Suite SpotifyAuthenticationTests passed after 0.002 seconds.
+􁁛  Test malformedTypesAreRejectedRatherThanSilentlyApplied() passed after 0.002 seconds.
+􁁛  Test credentialFreeModelsRoundTripWithoutCredentialKeys() passed after 0.003 seconds.
+􁁛  Suite ArtworkSettingsTests passed after 0.004 seconds.
+􁁛  Test run with 24 tests in 2 suites passed after 0.004 seconds.

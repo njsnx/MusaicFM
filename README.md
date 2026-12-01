@@ -4,6 +4,14 @@ An album-art screensaver for **Apple Music, Spotify and Last.fm**, inspired by A
 
 **This is a maintained fork of [the original MusaicFM project](https://github.com/obrhoff/MusaicFM).** The original project and its contributors made this screensaver possible; this fork builds on their work with macOS 27 fixes and new features.
 
+The development branch introduces a SwiftUI companion with a typed Swift core,
+while retaining the tested AppKit renderer and installed settings format. See the
+[migration plan](docs/swift-migration-plan.md) and [migration verification](evidence/swift-migration/README.md).
+Development builds also advertise a configuration sheet with **Open MusaicFM Settings**
+for system panels that expose the standard **Options** button; see the
+[launcher verification](evidence/options-launcher/README.md).
+The published 1.5.0 download below remains the earlier release.
+
 ## What's changed
 
 - **macOS 27 fixes:** a standalone settings app, reliable settings handoff to the screensaver, and repairs to rendering, resizing and animation cleanup.
@@ -56,7 +64,7 @@ To build from source, select Xcode with the macOS 27 SDK and run `./scripts/buil
 
 ## Checked on a real Mac
 
-The final build passed **2,220 automated assertions**, with warning-free Debug and Release builds. Live checks on **macOS 27.0.1** displayed 96 Apple Music albums and 125 Spotify liked-song album records. Quick source switches used the cache, and Apple's screensaver host loaded the installed build and rendered its saved artwork.
+The released **1.5.0 (17)** build passed **2,220 automated assertions**, with warning-free Debug and Release builds. Live checks on **macOS 27.0.1** displayed 96 Apple Music albums and 125 Spotify liked-song album records. Quick source switches used the cache, and Apple's screensaver host loaded the installed build and rendered its saved artwork.
 
 Idle activation, lock-screen operation and multiple displays were not separately tested in the final pass. See the [verification notes and screenshots](evidence/music-preferences/README.md) for the exact checks and their scope.
 

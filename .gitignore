@@ -62,3 +62,7 @@ iOSInjectionProject/
 
 Constants.m
 Pods
+
+# Swift Package Manager
+MusaicCore/.build/
+MusaicCore/.swiftpm/

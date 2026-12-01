@@ -1,0 +1,57 @@
+PASS Injected model initialization starts no renderer, provider or authentication
+PASS Production controller hosts the actual SwiftUI settings view
+PASS Opening a fresh source reuses cached artwork without a provider read
+PASS Opening cached artwork preserves the provider success timestamp
+PASS SwiftUI embeds the real AppKit artwork preview
+PASS The hosted AppKit preview receives the cached artwork and hides its empty-state label
+PASS Artwork preview fits the hosted settings window at 1000×730
+PASS Artwork preview fits the hosted settings window at 920×700
+PASS Source mode 0 retains its installed numeric identity
+PASS Source mode 1 retains its installed numeric identity
+PASS Source mode 2 retains its installed numeric identity
+PASS Source mode 3 retains its installed numeric identity
+PASS Source mode 4 retains its installed numeric identity
+PASS Source mode 6 retains its installed numeric identity
+PASS Source mode 7 retains its installed numeric identity
+PASS Source mode 8 retains its installed numeric identity
+PASS Source mode 9 retains its installed numeric identity
+PASS Source mode 10 retains its installed numeric identity
+PASS Source mode 11 retains its installed numeric identity
+PASS Reserved legacy mode 5 is unavailable in the Swift UI
+PASS Forced Music refresh waits for the injected playlist catalog before reading artwork
+PASS Music catalog becomes typed, deduplicated playlists and rejects malformed records
+PASS A saved playlist missing from the new catalog retains its identifier and display name
+PASS Catalog completion starts a forced artwork read for the exact selected Music source
+PASS Refreshing Music prepares artwork without publishing unfinished settings
+PASS Changing Music playlists reuses the fresh catalog and keeps persistent identity with its display name
+PASS Changing the Music album limit starts one source-specific read while reusing the fresh catalog
+PASS Music catalog failure reports the error and stops before artwork fetching
+PASS Automatic Music selection respects the failed-catalog retry cooldown
+PASS Explicit Music Refresh bypasses the failed-catalog cooldown
+PASS Successful catalog retry preserves a selected playlist absent from discovery
+PASS Changing Music source cancels pending playlist discovery before applying the new selection
+PASS Late cancelled playlist discovery cannot replace the new source, catalog or saved snapshot
+PASS Changing a cold source cancels its request and starts the replacement
+PASS Late cancelled artwork cannot publish a snapshot or finish the newer request
+PASS Only the selected source's successful artwork becomes ready
+PASS Saving owned offline artwork closes the SwiftUI window without a new provider read
+PASS Swift controls persist rows, timing and transition selection in the existing snapshot
+PASS A presentation-only save does not make old provider data fresh
+PASS The SwiftUI save keeps credentials out of the screensaver snapshot
+PASS Saved snapshot retains private 0600 permissions
+PASS Reopening the same production controller reloads saved settings
+PASS Persistence failure leaves settings open and reports an actionable error
+PASS Saving an uncached source waits for its own artwork instead of publishing older covers
+PASS The awaited source-owned artwork is published through the existing persistence boundary
+PASS Closing the SwiftUI settings window rejects later artwork completions
+PASS Spotify sign-in uses the injected system-session boundary and its presentation anchor
+PASS Renderer progress cannot unlock controls during Spotify authentication
+PASS Swift Spotify orchestration rejects an unverified callback without token exchange
+PASS Verified Spotify callback reaches an intercepted token exchange
+PASS Import/reload cancels pending token work and rejects its later success without replacing imported settings
+PASS Reload invalidates authentication before synchronous cancellation callbacks and ignores later browser callbacks
+PASS Closing settings cancels sign-in and ignores a late verified callback
+PASS All Music catalogs used injected providers; no HTTP request, live Music source, account or personal credential store was used
+
+Swift companion assertions: 54; failures: 0
+Exercises the actual Swift model and NSHostingView controller with a real AppKit collection-view preview, labelled private artwork and isolated DEBUG persistence. Metadata and authentication callbacks are injected. The PNG is a local cacheDisplay diagnostic, not system-host or live-account proof.

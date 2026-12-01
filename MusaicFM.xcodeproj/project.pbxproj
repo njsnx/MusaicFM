@@ -7,6 +7,12 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AF0301000000000000000001 /* SettingsLauncherController.m in Sources */ = {isa = PBXBuildFile; fileRef = AF0300000000000000000002 /* SettingsLauncherController.m */; };
+		AF0301000000000000000002 /* SettingsLauncherController.m in Sources */ = {isa = PBXBuildFile; fileRef = AF0300000000000000000002 /* SettingsLauncherController.m */; };
+		AF0201000000000000000001 /* MusaicSettingsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0200000000000000000001 /* MusaicSettingsModel.swift */; };
+		AF0201000000000000000002 /* MusaicSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0200000000000000000002 /* MusaicSettingsView.swift */; };
+		AF0201000000000000000003 /* MusaicSwiftSettingsController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0200000000000000000003 /* MusaicSwiftSettingsController.swift */; };
+		AF0203000000000000000003 /* MusaicCore in Frameworks */ = {isa = PBXBuildFile; productRef = AF0203000000000000000002 /* MusaicCore */; };
 		AF0100060000000000000006 /* AppleMusicLibrary.m in Sources */ = {isa = PBXBuildFile; fileRef = AF0100020000000000000002 /* AppleMusicLibrary.m */; };
 		AF0100070000000000000007 /* AppleMusicArtworkStore.m in Sources */ = {isa = PBXBuildFile; fileRef = AF0100040000000000000004 /* AppleMusicArtworkStore.m */; };
 		4295B8342B2DAD55000923DA /* CoreImage.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4295B8332B2DAD55000923DA /* CoreImage.framework */; };
@@ -68,6 +74,12 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		AF0300000000000000000001 /* SettingsLauncherController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = SettingsLauncherController.h; sourceTree = "<group>"; };
+		AF0300000000000000000002 /* SettingsLauncherController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = SettingsLauncherController.m; sourceTree = "<group>"; };
+		AF0200000000000000000001 /* MusaicSettingsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusaicSettingsModel.swift; sourceTree = "<group>"; };
+		AF0200000000000000000002 /* MusaicSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusaicSettingsView.swift; sourceTree = "<group>"; };
+		AF0200000000000000000003 /* MusaicSwiftSettingsController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusaicSwiftSettingsController.swift; sourceTree = "<group>"; };
+		AF0200000000000000000004 /* MusaicFMPreferences-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MusaicFMPreferences-Bridging-Header.h; sourceTree = "<group>"; };
 		AF0100010000000000000001 /* AppleMusicLibrary.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AppleMusicLibrary.h; sourceTree = "<group>"; };
 		AF0100020000000000000002 /* AppleMusicLibrary.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = AppleMusicLibrary.m; sourceTree = "<group>"; };
 		AF0100030000000000000003 /* AppleMusicArtworkStore.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AppleMusicArtworkStore.h; sourceTree = "<group>"; };
@@ -134,6 +146,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AF0203000000000000000003 /* MusaicCore in Frameworks */,
 				E1C725D92528AC7300FE944D /* SDWebImage in Frameworks */,
 				E13191BB1DE1C4CA005EFA47 /* WebKit.framework in Frameworks */,
 			);
@@ -142,6 +155,17 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		AF0202000000000000000001 /* Swift */ = {
+			isa = PBXGroup;
+			children = (
+				AF0200000000000000000001 /* MusaicSettingsModel.swift */,
+				AF0200000000000000000002 /* MusaicSettingsView.swift */,
+				AF0200000000000000000003 /* MusaicSwiftSettingsController.swift */,
+				AF0200000000000000000004 /* MusaicFMPreferences-Bridging-Header.h */,
+			);
+			path = Swift;
+			sourceTree = "<group>";
+		};
 		E11237F81DE50578005E6D06 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
@@ -157,6 +181,8 @@
 		E11237FB1DE5059B005E6D06 /* Classes */ = {
 			isa = PBXGroup;
 			children = (
+				AF0300000000000000000001 /* SettingsLauncherController.h */,
+				AF0300000000000000000002 /* SettingsLauncherController.m */,
 				AF0100010000000000000001 /* AppleMusicLibrary.h */,
 				AF0100020000000000000002 /* AppleMusicLibrary.m */,
 				AF0100030000000000000003 /* AppleMusicArtworkStore.h */,
@@ -232,6 +258,7 @@
 		E1FA39691DDA3FBE00186BE2 /* MusaicFMPreferences */ = {
 			isa = PBXGroup;
 			children = (
+				AF0202000000000000000001 /* Swift */,
 				E1FA396A1DDA3FBE00186BE2 /* AppDelegate.h */,
 				E1FA396B1DDA3FBE00186BE2 /* AppDelegate.m */,
 				E1FA39701DDA3FBE00186BE2 /* Assets.xcassets */,
@@ -309,6 +336,7 @@
 			);
 			name = MusaicFMPreferences;
 			packageProductDependencies = (
+				AF0203000000000000000002 /* MusaicCore */,
 				E1C725D82528AC7300FE944D /* SDWebImage */,
 			);
 			productName = MusaicFMPreferences;
@@ -345,6 +373,7 @@
 			);
 			mainGroup = E1CF258F1DD7D8D500441255;
 			packageReferences = (
+				AF0203000000000000000001 /* XCLocalSwiftPackageReference "MusaicCore" */,
 				E1C725D12528AB6100FE944D /* XCRemoteSwiftPackageReference "SDWebImage" */,
 			);
 			productRefGroup = E1CF259A1DD7D8D500441255 /* Products */;
@@ -393,6 +422,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AF0301000000000000000001 /* SettingsLauncherController.m in Sources */,
 				E1D32D831DF2A86E0013574C /* Factory.m in Sources */,
 				953832882528F88B006B0F81 /* NSBundle+Bundle.m in Sources */,
 				E149F9991DD8C6F600D9E39F /* MusaicItem.m in Sources */,
@@ -411,6 +441,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AF0301000000000000000002 /* SettingsLauncherController.m in Sources */,
+				AF0201000000000000000001 /* MusaicSettingsModel.swift in Sources */,
+				AF0201000000000000000002 /* MusaicSettingsView.swift in Sources */,
+				AF0201000000000000000003 /* MusaicSwiftSettingsController.swift in Sources */,
 				AF0100060000000000000006 /* AppleMusicLibrary.m in Sources */,
 				AF0100070000000000000007 /* AppleMusicArtworkStore.m in Sources */,
 				79F4836421DBBEFB00F24553 /* Factory.m in Sources */,
@@ -583,6 +617,10 @@
 		E1FA39771DDA3FBE00186BE2 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				SWIFT_VERSION = 6.0;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_OBJC_BRIDGING_HEADER = "MusaicFMPreferences/Swift/MusaicFMPreferences-Bridging-Header.h";
+				SWIFT_OBJC_INTERFACE_HEADER_NAME = "MusaicFMPreferences-Swift.h";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = MusaicFMPreferences/MusaicFMPreferences.entitlements;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -606,6 +644,10 @@
 		E1FA39781DDA3FBE00186BE2 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				SWIFT_VERSION = 6.0;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_OBJC_BRIDGING_HEADER = "MusaicFMPreferences/Swift/MusaicFMPreferences-Bridging-Header.h";
+				SWIFT_OBJC_INTERFACE_HEADER_NAME = "MusaicFMPreferences-Swift.h";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = MusaicFMPreferences/MusaicFMPreferences.entitlements;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -660,6 +702,13 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		AF0203000000000000000001 /* XCLocalSwiftPackageReference "MusaicCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = MusaicCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		E1C725D12528AB6100FE944D /* XCRemoteSwiftPackageReference "SDWebImage" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -672,6 +721,11 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		AF0203000000000000000002 /* MusaicCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AF0203000000000000000001 /* XCLocalSwiftPackageReference "MusaicCore" */;
+			productName = MusaicCore;
+		};
 		E1C725D22528AB6100FE944D /* SDWebImage */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = E1C725D12528AB6100FE944D /* XCRemoteSwiftPackageReference "SDWebImage" */;

@@ -1,0 +1,45 @@
+{
+  "baseline": "e9860f7bb8d52e3647540ebdc4e661d3850a6a33",
+  "verified_code_and_tests_commit": "aaff5b91660ee2af4fa0adcba23be1471d65cba0",
+  "toolchain": "Xcode 27.3\nBuild version 27C5020n",
+  "swift": "Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)\nTarget: arm64-apple-macosx27.0.0",
+  "builds": {
+    "debug": {
+      "status": "passed",
+      "compiler_warnings": 0,
+      "metadata_notice": "Xcode may report metadata extraction skipped because the app has no AppIntents framework dependency."
+    },
+    "release": {
+      "status": "passed",
+      "compiler_warnings": 0,
+      "metadata_notice": "Xcode may report metadata extraction skipped because the app has no AppIntents framework dependency."
+    }
+  },
+  "swift_testing_functions": 24,
+  "retained_compatibility_assertions": 2220,
+  "swift_companion_assertions": 54,
+  "failures": 0,
+  "interactive_visual_check": "pending: computer-use tool reported the Mac locked",
+  "live_accounts_or_system_host_retested": false,
+  "release_published": false,
+  "source_sha256": {
+    "MusaicCore/Package.swift": "62571c86f9dc0ac106e9d48bcf6fe078a10b46fddfae05754c47f5daf88fbae7",
+    "MusaicCore/Sources/MusaicCore/ArtworkSettings.swift": "0abdf04df40dd6025d9c383c1bd7609d838a254ac5b9b075c3e7a175738af33d",
+    "MusaicCore/Sources/MusaicCore/SpotifyAuthentication.swift": "0c50589dde9b2ff82e83490da39e80c0bf2e64e559a79c72d0ea827b73f0065a",
+    "MusaicCore/Tests/MusaicCoreTests/ArtworkSettingsTests.swift": "ab50a0541655bf06c5a7257ce485762c13549feb11c04ee3ed416886fa6ad730",
+    "MusaicCore/Tests/MusaicCoreTests/SpotifyAuthenticationTests.swift": "5ff1538b6d437cb334eda834ea63d5c9c4862b52d2f003d613ac0098b1e3f9a2",
+    "MusaicFM.xcodeproj/project.pbxproj": "225ed67b4d0f5968f20e739ae6fe53b0f8a1ea2dc64e5c469eedc42a82a63d75",
+    "MusaicFMPreferences/AppDelegate.m": "06b3fa9de9087f4d4fb52836a1852fe6edb19280e08987afe2e381e55501fdbc",
+    "MusaicFMPreferences/Swift/MusaicFMPreferences-Bridging-Header.h": "1772cab85d867ed00a9c661fba11bfc9b6ae2d56923f55d8dd90cbfab17826fb",
+    "MusaicFMPreferences/Swift/MusaicSettingsModel.swift": "42ac14c315f9f9afa334454dbf35a6b2b422327ea6c159298ab3c35e4ce368ae",
+    "MusaicFMPreferences/Swift/MusaicSettingsView.swift": "99fb5c5a04c5bb985fa56ac97e819f53936771fb1a906075b4f89f21ee9a7f9c",
+    "MusaicFMPreferences/Swift/MusaicSwiftSettingsController.swift": "08e5f7037da35a75c27bdc95ba2e6477bb5be2bf2b4bd21ec904f238621afa18",
+    "scripts/verify-swift-migration.sh": "d6c9854fd15d840943e1b81792c575b78eae267c571b01861bab54f610ded18d",
+    "tests/apple-music-ui-tests.sh": "acabbcfe46fa9736eb7cde1459fe849187796a2f0357d45187d8ebedf5d6b6ae",
+    "tests/link-native-harness.sh": "9ec822ed29363326ee1f8bc3bd603f171b597ffbca1cf7bbb5b68162ed7a20f5",
+    "tests/music-preferences-ui-tests.sh": "268e24231d4c52fe0fd88f8c8d3e4abe77b138ca3bcd6bad128d42611104b278",
+    "tests/run-preferences-ui-tests.sh": "bea6d7685fa2ad9f2055d09b9e1fdf1063c1d4c5868be64b8a7de3010abb46e5",
+    "tests/swift-companion-tests.sh": "c142c9838eecfa4ae0bac40fb3d3e226b2ceeb2de778509efbd44a620f4761c9",
+    "tests/swift-companion-tests.swift": "d10c36dc8d19e48afe42fdf9b651273cda99c5eb11e57e1307be9a816da59d32"
+  }
+}

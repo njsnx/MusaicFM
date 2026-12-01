@@ -10,6 +10,23 @@ Spotify tokens and an owned Last.fm key stay in the settings app's Keychain item
 
 Source results are reused for 15 minutes. **Refresh Artwork** bypasses that cache. Failed automatic requests have a 60-second retry delay; cancellation does not add a retry delay. Changing only the animation settings does not make old artwork count as freshly fetched.
 
+## Open settings from the system panel
+
+Development builds provide the standard configuration-sheet hook in Apple's
+screensaver host. When macOS exposes **Options** for MusaicFM, it opens a small
+sheet with **Open MusaicFM Settings** and **Done**. Open Settings launches the
+installed companion; selecting, previewing or querying the saver does not launch
+an app automatically. A failed launch leaves the sheet open with a retry message.
+
+Install both the saver and the companion. The launcher prefers the companion in
+`/Applications`, then your own `~/Applications`, then the registered application.
+It keeps Music access, credentials and settings editing in that normal app.
+
+The published 1.5.0 release predates this launcher. Actual Options visibility and
+launch permission in the macOS 27 system panel remain a separate acceptance check;
+the [launcher receipt](../evidence/options-launcher/README.md) records the current
+evidence. You can always open **MusaicFMPreferences** from Applications directly.
+
 ## Import older settings
 
 Choose **File → Import Existing Settings…** in the settings app and select the old `com.obrhoff.musaicfm.preferences.*.plist`. macOS may require choosing the file explicitly because the old screensaver container is protected. Readable non-container preferences migrate automatically. Import does not modify the original file.
@@ -73,6 +90,25 @@ The ASC resume option was added after the `v1.5.0` tag. Use it for a future rele
 For an already published version, `publish.sh` requires HEAD to equal the existing release tag and reuses the public ZIP. A checkout of a later `master` commit deliberately fails this check. This prevents a documentation or script change from silently replacing published binaries. Keep ZIPs on GitHub Releases, the generated cask in the tap, and safe publication receipts under `evidence/releases/`; generated files under `build/` stay ignored.
 
 ## Run the regression suites
+
+For the Swift migration, run the complete local verification workflow:
+
+```sh
+./scripts/verify-swift-migration.sh
+```
+
+It builds Debug and Release, runs the Swift core package tests, preserves the
+existing compatibility suites and exercises the actual SwiftUI model/hosting
+controller with isolated settings and injected providers. Reports go under ignored
+`build/swift-migration/verification/`, leaving dated historical receipts untouched.
+The native harness requires macOS 27 and the selected Xcode toolchain. The pure core
+can also be checked separately with `swift test --package-path MusaicCore`.
+
+The companion uses Swift 6 checking and the local `MusaicCore` package. The native
+Objective-C harness entry points now link through the Swift driver so that they
+retain the current helper's Swift runtime and package dependencies. Legacy UI
+fixtures remain checks of the retained AppKit controller; the separate
+`tests/swift-companion-tests.sh` fixture checks the production SwiftUI controller.
 
 These commands run from the repository root. The native UI and renderer harnesses require the Debug products; the current UI link scripts use Apple Silicon build objects.
 

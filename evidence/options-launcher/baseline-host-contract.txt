@@ -1,0 +1,9 @@
+PASS The exact built Debug screensaver bundle loads in the fixture process
+PASS The saver principal view initializes in the simulated Apple-host environment
+FAIL Options is advertised in the actual saver while the simulated Apple host reads a shared snapshot
+FAIL The actual saver returns a settings-launcher window to the host
+PASS Repeated host sheet queries return the same launcher window without side effects
+PASS Host Options queries do not allocate the legacy settings controller or read credentials
+FAIL The settings launcher implementation is packaged in the saver product
+
+Settings launcher assertions: 7; failures: 3

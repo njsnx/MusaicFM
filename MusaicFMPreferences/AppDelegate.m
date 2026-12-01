@@ -7,7 +7,7 @@
 //
 
 #import "AppDelegate.h"
-#import "PreferencesViewController.h"
+#import "MusaicFMPreferences-Swift.h"
 #import "Preferences.h"
 #import "AppleMusicLibrary.h"
 #import <pwd.h>
@@ -16,7 +16,7 @@
 @interface AppDelegate ()
 
 @property (weak) IBOutlet NSWindow *window;
-@property (nonatomic, readwrite, strong) PreferencesViewController *preferences;
+@property (nonatomic, readwrite, strong) MusaicSwiftSettingsController *preferences;
 @property (nonatomic, strong) AppleMusicLibrary *musicProbe;
 #if DEBUG
 @property (nonatomic, strong) NSTimer *musicProbeTimer;
@@ -29,7 +29,7 @@
 
 - (void)applicationDidFinishLaunching:(NSNotification *)aNotification {
     
-    self.preferences = [PreferencesViewController new];
+    self.preferences = [MusaicSwiftSettingsController new];
     [self.preferences loadWindow];
 
     NSWindow *window = self.preferences.window;

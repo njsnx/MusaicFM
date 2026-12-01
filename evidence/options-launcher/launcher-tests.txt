@@ -1,0 +1,37 @@
+PASS The exact built Debug screensaver bundle loads in the fixture process
+PASS DEBUG isolation and simulated Apple-host routing are active before initializing a saver view
+PASS The saver principal view initializes in the simulated Apple-host environment
+PASS Options is advertised in the actual saver while the simulated Apple host reads a shared snapshot
+PASS The actual saver returns a settings-launcher window to the host
+PASS Repeated host sheet queries return the same launcher window without side effects
+PASS Host Options queries do not allocate the legacy settings controller or read credentials
+PASS The settings launcher implementation is packaged in the saver product
+PASS The host's returned sheet belongs to the packaged settings launcher controller
+PASS Creating and querying a launcher never locates or opens an application
+PASS The launcher exposes wired Open Settings and Done controls plus visible status
+PASS Attaching the real launcher sheet still performs no application lookup or launch
+PASS A missing companion leaves the sheet open with an enabled retry action
+PASS A missing companion presents a readable recovery message
+PASS Only explicit Open Settings locates the companion and starts the injected opener
+PASS Duplicate clicks and repeated visible-sheet queries cannot start another application open
+PASS An opener failure re-enables retry and keeps the parent sheet attached
+PASS Retry starts a fresh opener attempt
+PASS A duplicate callback from an earlier failed attempt cannot finish the current attempt
+PASS Successful opening ends the real sheet and calls its parent completion once
+PASS Duplicate callbacks after success cannot reopen the sheet or replace its status
+PASS A dismissed launcher can be presented again in a clean state
+PASS Done ends a real sheet even while an opener request is pending
+PASS Late and duplicate background callbacks after Done cannot revive or alter the closed sheet
+PASS A current background opener failure safely restores the main-thread retry UI
+PASS Done cleanly dismisses a sheet after an opener failure
+PASS A current background opener success safely ends the real sheet on the main thread
+PASS Closing the launcher window directly ends its host sheet and invalidates pending work
+PASS Callbacks after direct window closure cannot mutate or reopen the launcher
+PASS The host can end and hide a pending launcher without calling Done or closing its window
+PASS Callbacks after host-driven sheet removal cannot revive or change the hidden launcher
+PASS A callback from a host-dismissed presentation cannot finish the reopened launch attempt
+PASS A reopened launcher still completes its own successful attempt exactly once
+PASS All launcher cases used explicit injected opens without legacy UI, credentials or a real application launch
+
+Settings launcher assertions: 34; failures: 0
+Loads the exact built saver and simulates its Apple-host snapshot path. Real NSWindow parent/sheet lifecycles use injected application lookup/open callbacks; no companion, Music event, browser, personal settings or credential store is opened. This does not prove System Settings exposes Options on every macOS release.

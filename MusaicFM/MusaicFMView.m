@@ -16,6 +16,7 @@
 #import "NSMutableArray+Shuffle.h"
 #import "Artwork.h"
 #import "PreferencesViewController.h"
+#import "SettingsLauncherController.h"
 #import "Preferences.h"
 #import "NSBundle+Bundle.h"
 
@@ -47,6 +48,7 @@ NSString *const MusaicFMArtworkRefreshProgressNotification = @"com.obrhoff.Musai
 @property (nonatomic, strong) NSCollectionViewFlowLayout *collectionViewLayout;
 @property (nonatomic, strong) NSTextField *emptyLabel;
 @property (nonatomic, strong) PreferencesViewController *prefencesViewController;
+@property (nonatomic, strong) MusaicSettingsLauncherController *settingsLauncherController;
 @end
 
 @implementation MusaicFMView
@@ -665,11 +667,16 @@ NSString *const MusaicFMArtworkRefreshProgressNotification = @"com.obrhoff.Musai
     self.lastCellIndex = visible[changes - 1].item;
 }
 
-- (BOOL)hasConfigureSheet { return !Preferences.isScreenSaverHost; }
+- (BOOL)hasConfigureSheet { return YES; }
 
 - (NSWindow *)configureSheet
 {
-    if (Preferences.isScreenSaverHost) return nil;
+    if (Preferences.isScreenSaverHost) {
+        if (!self.settingsLauncherController)
+            self.settingsLauncherController = [MusaicSettingsLauncherController new];
+        [self.settingsLauncherController prepareForPresentation];
+        return self.settingsLauncherController.window;
+    }
     if (!self.prefencesViewController) {
         self.prefencesViewController = [PreferencesViewController new];
         [self.prefencesViewController loadWindow];
