@@ -1,0 +1,105 @@
+{
+  "date": "2026-12-01",
+  "code_commit": "3d571e1cafba28cc55aa9f3a0ad163793cab8626",
+  "environment": {
+    "os": "macOS 27.0.1",
+    "architecture": "arm64",
+    "build_configuration": "Debug",
+    "identity": "separate Apple Development signed acceptance app and saver",
+    "settings": "isolated private directory"
+  },
+  "authorization": {
+    "initial_read": "timed out before consent",
+    "music_access": "granted by user",
+    "retry": "successful"
+  },
+  "live_sources": [
+    {
+      "mode": 6,
+      "source": "All albums",
+      "album_limit": 100,
+      "exported_artwork_records": 96,
+      "real_covers_visible": true
+    },
+    {
+      "mode": 7,
+      "source": "Favourite albums",
+      "album_limit": 100,
+      "exported_artwork_records": 2,
+      "real_covers_visible": true
+    },
+    {
+      "mode": 8,
+      "source": "Favourite songs",
+      "album_limit": 100,
+      "exported_artwork_records": 15,
+      "real_covers_visible": true
+    },
+    {
+      "mode": 9,
+      "source": "Selected playlist",
+      "album_limit": 100,
+      "exported_artwork_records": 35,
+      "real_covers_visible": true
+    },
+    {
+      "mode": 10,
+      "source": "Recently added",
+      "album_limit": 100,
+      "exported_artwork_records": 85,
+      "real_covers_visible": true
+    },
+    {
+      "mode": 11,
+      "source": "Recently played",
+      "album_limit": 100,
+      "exported_artwork_records": 46,
+      "real_covers_visible": true
+    }
+  ],
+  "cancellation": {
+    "cancelled_mode": 11,
+    "saved_mode_retained": 10,
+    "saved_artwork_count_retained": 85,
+    "previous_wall_continued_rendering": true,
+    "separate_retry_exported": 46
+  },
+  "reopen": {
+    "restored_mode": 8,
+    "restored_album_limit": 100,
+    "real_cached_covers_visible": 15
+  },
+  "save_after_retry": {
+    "helper_exited": true,
+    "mode": 11,
+    "artwork_count": 46,
+    "rows": 5,
+    "delay_seconds": 6,
+    "album_limit": 100,
+    "all_local_files_exist": true,
+    "file_permissions": "0600",
+    "settings_and_cache_directory_permissions": "0700"
+  },
+  "system_host": {
+    "helper_closed": true,
+    "fresh_host_instances": 2,
+    "candidate_is_only_loaded_musaic_module": true,
+    "actual_cached_wall_visible": true,
+    "saved_five_row_layout_visible": true,
+    "changing_covers_observed": true
+  },
+  "automated_checks": {
+    "assertions": 1517,
+    "failures": 0,
+    "debug_build": "pass without compiler warnings",
+    "release_build": "pass without compiler warnings"
+  },
+  "remaining_unverified": [
+    "manual full-screen check pending",
+    "idle activation and lock/unlock",
+    "sleep/wake and reboot",
+    "multiple displays",
+    "cloud artwork with confirmed absent local audio"
+  ],
+  "privacy": "Counts and aggregate outcomes only; no library IDs, account details, playlist names, track metadata, audio paths or artwork copied into this report."
+}
