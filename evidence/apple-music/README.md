@@ -24,7 +24,13 @@ The first read found 3,425 track IDs. It exposed Music's sparse `playedDate` res
 
 The live read-only probe samples at most five artworks, prioritizing cloud tracks. It records counts only; it never retains account names, playlist names, track IDs, titles, audio paths or audio content. A cloud track with no local audio location and readable artwork is a distinct acceptance check from merely seeing covers in Music.
 
-During this verification, the desktop tool reported: “The Mac is locked and automatic unlock could not unlock it.” A request to unlock was sent; no subsequent live UI operation was attempted while waiting. Real artwork export, all-source UI checks, and the actual system-host preview remain pending desktop access. Generated fixture screenshots are not live Apple Music evidence.
+Desktop access returned on 1 December 2026. The signed helper read **3,425 tracks, 1,605 album groups and 35 playlists**, including **3,197 cloud-status tracks**. All five cloud-first artwork samples were readable. Audio locations were unsupported/unknown for all five; this does not prove that those individual tracks have no local audio.
+
+Selecting All albums with a 100-album limit exported **96 usable album records** and displayed their real covers in the companion. Four groups had no usable artwork. The immutable cache contained 94 distinct JPEG files because identical artwork content shares a file. [Real companion screenshot](live-library-preferences.png) · [Counts-only probe](live-library-probe.json).
+
+Recently Played exposed another live failure. Independent ScriptingBridge providers now use private application contexts so playlist discovery cannot replace another scan's event delegate. Sparse optional-date fallbacks also resolve each candidate once. The updated mode-11 probe completed successfully in **31.2 seconds**, reading **1,232 played candidates / 1,193 bulk date values**, with **399 qualifying tracks across 46 albums** in the last 90 days. All five sampled artworks were readable. [Sanitized diagnostic report](live-recent-played-probe.json). This is a live provider read; the updated Recently Played UI export still needs separate verification.
+
+The All albums snapshot is saved. Actual system-host Preview remains pending discovery of the separately named development saver; a companion screenshot is not system-host evidence.
 
 ## Scope of proof
 

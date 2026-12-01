@@ -7,6 +7,11 @@
 #import "Preferences.h"
 #import "MusicScripting.h"
 
+@interface NSObject (MusicFixtureDiagnostics)
+- (NSDictionary *)diagnosticInfo;
+- (NSDictionary *)debugInfo;
+@end
+
 // These isolated objects never read user defaults, a real Music library, or
 // Keychain. Production scripting is linked but never instantiated.
 #pragma clang diagnostic push
@@ -54,6 +59,9 @@
     return self.changeLibraryOnVerification && self.libraryCalls > 1 ? @"fixture-library-B" : @"fixture-library-A";
 }
 - (NSArray *)playlistsWithError:(NSError **)error { return self.playlists; }
+- (NSDictionary *)diagnosticInfo {
+    return @{@"stage": @"fixture.ready", @"queryMode": @(self.queryMode), @"getterBatches": @0};
+}
 - (NSArray *)tracksForPlaylistIdentifier:(NSString *)identifier error:(NSError **)error {
     self.lastPlaylistID = identifier;
     if (self.holdNextTracks) {
@@ -101,6 +109,10 @@
 @property (nonatomic) NSUInteger playedDateBulkReads;
 @property (nonatomic) BOOL omitMissingDateAdded;
 @property (nonatomic) NSUInteger dateAddedBulkReads;
+@property (nonatomic) BOOL returnPlainFilteredArray;
+@property (nonatomic) NSUInteger getterBatchCalls;
+@property (nonatomic) NSUInteger canonicalGetCalls;
+@property (nonatomic) NSUInteger indexedReads;
 @property (nonatomic, strong) FixtureScriptCollection *lastFilteredCollection;
 + (instancetype)collection:(NSArray *)objects;
 - (NSArray *)arrayByApplyingSelector:(SEL)selector;
@@ -113,6 +125,7 @@
     FixtureScriptCollection *collection = [self new]; collection.objects = objects; return collection;
 }
 - (NSArray *)arrayByApplyingSelector:(SEL)selector {
+    self.getterBatchCalls++;
     BOOL playedDate = selector == @selector(playedDate) && self.omitMissingPlayedDates;
     BOOL dateAdded = selector == @selector(dateAdded) && self.omitMissingDateAdded;
     if (playedDate || dateAdded) {
@@ -133,10 +146,10 @@
     filtered.omitMissingPlayedDates = self.omitMissingPlayedDates;
     filtered.omitMissingDateAdded = self.omitMissingDateAdded;
     self.lastFilteredCollection = filtered;
-    return filtered;
+    return self.returnPlainFilteredArray ? filtered.objects : filtered;
 }
-- (id)objectAtIndex:(NSUInteger)index { return self.objects[index]; }
-- (NSArray *)get { return self.objects; }
+- (id)objectAtIndex:(NSUInteger)index { self.indexedReads++; return self.objects[index]; }
+- (NSArray *)get { self.canonicalGetCalls++; return self.objects; }
 @end
 
 @interface FixtureScriptItem : NSObject
@@ -255,6 +268,21 @@ static NSArray<Artwork *> *fetch(AppleMusicLibrary *library, NSError **failure) 
 }
 static NSSet *albumNames(NSArray<Artwork *> *artworks) {
     return [NSSet setWithArray:[artworks valueForKey:@"album"]];
+}
+static BOOL safeQueryDiagnostics(NSDictionary *info) {
+    if (![info isKindOfClass:NSDictionary.class] || !info.count) return NO;
+    NSSet *keys = [NSSet setWithArray:@[@"stage", @"queryMode", @"elapsedMs", @"getterBatches", @"collectionType",
+        @"batchElapsedMs", @"valueCount", @"dateIDCount", @"dateValueCount", @"fallbackReads", @"eventErrorCode",
+        @"getterStrategy", @"exceptionType", @"filteredCollectionType"]];
+    for (id key in info) {
+        if (![keys containsObject:key]) return NO;
+        id value = info[key];
+        if (![value isKindOfClass:NSString.class] && ![value isKindOfClass:NSNumber.class]) return NO;
+    }
+    NSString *text = info.description;
+    return ![text containsString:@"PRIVATE_FIXTURE"] && ![text containsString:@"plain-played-"] &&
+        ![text containsString:@"PLAIN_FILTERED_ARRAY_LIBRARY"] && ![text containsString:@"Fixture Plain Played"] &&
+        ![text containsString:@"file://"] && ![text containsString:@"/Users/"];
 }
 
 static void testGroupingAndModes(void) {
@@ -552,9 +580,10 @@ static void testSparsePlayedDates(void) {
     check(collection.playedDateBulkReads == 0 &&
         [[[tracks valueForKey:@"individualPlayedDateReads"] valueForKeyPath:@"@sum.self"] unsignedIntegerValue] == 0,
         @"All-album mode never requests optional played dates");
+    check(collection.getterBatchCalls <= 20, @"All-album metadata uses bounded batched getters for 3425 tracks");
 
-    // A probe must reset a previously selected recent-playback mode and avoid
-    // fetching the optional column altogether.
+    // A probe for all-album preferences must reset a stale source query mode
+    // and avoid fetching the optional column altogether.
     [adapter setQueryMode:11];
     AppleMusicLibrary *library = provider(settings(6), adapter);
     __block BOOL done = NO; __block NSError *probeError; __block NSDictionary *counts;
@@ -593,6 +622,8 @@ static void testSparsePlayedDates(void) {
         [sparse[101][@"playedDate"] isEqualToDate:[tracks[101].metadata[@"playedDate"] dateValue]] &&
         [sparse[playedCount - 1][@"playedDate"] isEqualToDate:[tracks[playedCount - 1].metadata[@"playedDate"] dateValue]],
         @"Sparse fallback uses identity-checked individual getters only for played candidates");
+    check(collection.lastFilteredCollection.canonicalGetCalls == 1 && collection.lastFilteredCollection.indexedReads == 0,
+        @"Sparse played-date fallback resolves the candidate collection once instead of reevaluating indexed filters");
 }
 
 static void testProbeAudioLocationCounts(void) {
@@ -733,6 +764,73 @@ static void testOptionalAdditionDates(void) {
         @"Recently-added albums exclude missing and old dates while keeping true recency order");
 }
 
+static void testProbeSelectedMode(void) {
+    for (NSNumber *requested in @[@6, @7, @8, @9, @10, @11, @0, @5, @99]) {
+        FixtureMusicSource *source = [FixtureMusicSource new];
+        NSMutableDictionary *record = track(@"query-mode-fixture", @"Fixture Query Mode");
+        record[@"albumFavorited"] = @YES; record[@"favorited"] = @YES;
+        record[@"dateAdded"] = NSDate.date; record[@"playedDate"] = NSDate.date;
+        source.tracks = @[record]; source.images = @{@"query-mode-fixture": validImage};
+        source.queryMode = -1;
+        AppleMusicLibrary *library = provider(settings(requested.unsignedIntegerValue), source);
+        __block BOOL done = NO; __block NSError *error; __block NSDictionary *probeCounts;
+        [library probeLibraryWithCompletion:^(NSDictionary *counts, NSError *failure) { probeCounts = counts; error = failure; done = YES; }];
+        NSUInteger expected = requested.unsignedIntegerValue >= 6 && requested.unsignedIntegerValue <= 11 ? requested.unsignedIntegerValue : 6;
+        check(await(^BOOL { return done; }) && !error && source.queryMode == (NSInteger)expected,
+            [NSString stringWithFormat:@"Probe mode %@ uses selected Apple Music query or safe all-album legacy fallback", requested]);
+        check([probeCounts[@"queryMode"] unsignedIntegerValue] == expected &&
+            [probeCounts[@"selectedTracks"] unsignedIntegerValue] == 1,
+            @"Probe result reports the exercised query mode and selected track count");
+        if (expected == 9) check([source.lastPlaylistID isEqualToString:@"fixture-playlist"],
+            @"Selected-playlist probe forwards the saved playlist identifier");
+        check(safeQueryDiagnostics(library.debugInfo), @"Provider debug information contains only static query stages and count/timing fields");
+    }
+    FixtureMusicSource *source = [FixtureMusicSource new];
+    NSMutableDictionary *recent = track(@"probe-recent", @"Fixture Probe Recent"); recent[@"playedDate"] = NSDate.date;
+    NSMutableDictionary *old = track(@"probe-old", @"Fixture Probe Old"); old[@"playedDate"] = [NSDate dateWithTimeIntervalSinceNow:-91 * 86400];
+    NSMutableDictionary *unplayed = track(@"probe-unplayed", @"Fixture Probe Unplayed"); unplayed[@"cloudStatus"] = @(MusicEClSSubscription);
+    source.tracks = @[unplayed, old, recent]; source.images = @{@"probe-recent": validImage, @"probe-old": validImage, @"probe-unplayed": validImage};
+    AppleMusicLibrary *library = provider(settings(11), source);
+    __block BOOL done = NO; __block NSDictionary *counts; __block NSError *error;
+    [library probeLibraryWithCompletion:^(NSDictionary *result, NSError *failure) { counts = result; error = failure; done = YES; }];
+    check(await(^BOOL { return done; }) && !error && [counts[@"selectedTracks"] unsignedIntegerValue] == 1 &&
+        [counts[@"albums"] unsignedIntegerValue] == 1, @"Recent-playback probe reports only albums inside its selected recency window");
+    check([source.requestedArtworkIDs isEqualToArray:@[@"probe-recent"]],
+        @"Recent-playback probe samples selected artwork and excludes old or never-played cloud tracks");
+}
+
+static void testPlainArrayPlayedCandidates(void) {
+    NSMutableArray<FixtureScriptTrack *> *tracks = [NSMutableArray new];
+    NSDate *date = [NSDate dateWithTimeIntervalSinceNow:-86400];
+    for (NSUInteger index = 0; index < 3; index++) {
+        FixtureScriptTrack *fixture = [FixtureScriptTrack new];
+        fixture.metadata = track([NSString stringWithFormat:@"plain-played-%lu", (unsigned long)index],
+            [NSString stringWithFormat:@"Fixture Plain Played %lu", (unsigned long)index]);
+        fixture.metadata[@"playedCount"] = index < 2 ? @1 : @0;
+        if (!index) fixture.metadata[@"playedDate"] = date;
+        else [fixture.metadata removeObjectForKey:@"playedDate"];
+        [tracks addObject:fixture];
+    }
+    FixtureScriptCollection *collection = [FixtureScriptCollection collection:tracks];
+    collection.omitMissingPlayedDates = YES; collection.returnPlainFilteredArray = YES;
+    FixtureScriptItem *primary = scriptItem(@"PLAIN_FILTERED_ARRAY_LIBRARY", MusicESpKLibrary, NO);
+    id<AppleMusicLibraryDataSource> adapter = scriptAdapter(@[primary], @[]);
+    FixtureScriptApplication *application = [(id)adapter valueForKey:@"application"];
+    application.tracks = collection;
+    [adapter setQueryMode:11];
+    NSError *error;
+    NSArray<NSDictionary *> *records = [adapter tracksForPlaylistIdentifier:nil error:&error];
+    check(!error && records.count == 3 && [records[0][@"playedDate"] isEqualToDate:date] &&
+        !records[1][@"playedDate"] && !records[2][@"playedDate"],
+        @"Recent-playback filtering supports an ordinary NSArray of candidates with a missing optional date");
+    check(tracks[0].individualPlayedDateReads > 0 && tracks[1].individualPlayedDateReads > 0 &&
+        tracks[2].individualPlayedDateReads == 0,
+        @"Plain-array fallback reads only played candidate dates and leaves never-played tracks untouched");
+    NSDictionary *diagnostics = [adapter diagnosticInfo];
+    check(safeQueryDiagnostics(diagnostics),
+        @"Scripting adapter diagnostics exclude library identifiers, track identifiers, titles, and paths");
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc != 2) return 2;
@@ -744,6 +842,8 @@ int main(int argc, const char *argv[]) {
         testSparsePlayedDates();
         testProbeAudioLocationCounts();
         testOptionalAdditionDates();
+        testProbeSelectedMode();
+        testPlainArrayPlayedCandidates();
         printf("\nApple Music provider assertions: %lu; failures: %lu\n", (unsigned long)assertions, (unsigned long)failures);
         puts("All sources were injected fixtures. No Music Apple Events, authorization, personal defaults, or network access occurred.");
         return failures ? 1 : 0;

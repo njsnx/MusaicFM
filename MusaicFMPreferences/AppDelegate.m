@@ -18,6 +18,9 @@
 @property (weak) IBOutlet NSWindow *window;
 @property (nonatomic, readwrite, strong) PreferencesViewController *preferences;
 @property (nonatomic, strong) AppleMusicLibrary *musicProbe;
+#if DEBUG
+@property (nonatomic, strong) NSTimer *musicProbeTimer;
+#endif
 
 
 @end
@@ -48,11 +51,21 @@
         [NSBundle.mainBundle objectForInfoDictionaryKey:@"MusaicFMDebugMusicProbeOutput"];
     if (probeOutput.isAbsolutePath) {
         Preferences *probeSettings = [Preferences new];
-        probeSettings.mode = PreferencesModeAppleMusicLibrary;
+        NSNumber *probeMode = [NSBundle.mainBundle objectForInfoDictionaryKey:@"MusaicFMDebugMusicProbeMode"];
+        probeSettings.mode = probeMode && probeMode.integerValue >= 6 && probeMode.integerValue <= 11 ?
+            probeMode.unsignedIntegerValue : PreferencesModeAppleMusicLibrary;
         self.musicProbe = [[AppleMusicLibrary alloc] initWithPreferences:probeSettings];
+        __weak typeof(self) weakSelf = self;
+        self.musicProbeTimer = [NSTimer scheduledTimerWithTimeInterval:2 repeats:YES block:^(__unused NSTimer *timer) {
+            NSDictionary *pending = @{@"probePending": @YES, @"sourceQuery": weakSelf.musicProbe.debugInfo ?: @{}};
+            NSData *data = [NSJSONSerialization dataWithJSONObject:pending options:NSJSONWritingPrettyPrinted error:nil];
+            [data writeToFile:probeOutput options:NSDataWritingAtomic error:nil];
+        }];
         [self.musicProbe probeLibraryWithCompletion:^(NSDictionary *counts, NSError *error) {
+            [self.musicProbeTimer invalidate]; self.musicProbeTimer = nil;
             NSMutableDictionary *report = [counts mutableCopy] ?: [NSMutableDictionary new];
             report[@"succeeded"] = @(!error);
+            report[@"sourceQuery"] = self.musicProbe.debugInfo ?: @{};
             if (error) {
                 report[@"errorDomain"] = error.domain; report[@"errorCode"] = @(error.code);
                 report[@"errorMessage"] = error.localizedDescription;

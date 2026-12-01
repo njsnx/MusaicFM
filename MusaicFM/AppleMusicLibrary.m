@@ -89,6 +89,9 @@ static BOOL AMIsCloud(NSDictionary *track) {
 @property (nonatomic, strong) NSError *eventError;
 @property (nonatomic, copy) BOOL (^cancellationCheck)(void);
 @property (nonatomic, assign) NSInteger queryMode;
+@property (atomic, copy) NSDictionary<NSString *, id> *diagnosticInfo;
+@property (nonatomic, strong) NSMutableDictionary<NSString *, id> *diagnosticState;
+@property (nonatomic, assign) NSTimeInterval queryStartedAt;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, MusicTrack *> *tracksByID;
 @end
 @implementation AMMusicErrorDelegate
@@ -103,9 +106,28 @@ static BOOL AMIsCloud(NSDictionary *track) {
     if ((self = [super init])) _tracksByID = [NSMutableDictionary dictionary];
     return self;
 }
+- (void)setQueryMode:(NSInteger)queryMode {
+    _queryMode = queryMode;
+    self.queryStartedAt = NSProcessInfo.processInfo.systemUptime;
+    self.diagnosticState = [@{@"queryMode": @(queryMode), @"getterBatches": @0, @"fallbackReads": @0} mutableCopy];
+    [self recordStage:@"query.configured" details:nil];
+}
+- (void)recordStage:(NSString *)stage details:(NSDictionary *)details {
+    if (!self.diagnosticState) {
+        self.queryStartedAt = NSProcessInfo.processInfo.systemUptime;
+        self.diagnosticState = [@{@"queryMode": @(self.queryMode), @"getterBatches": @0, @"fallbackReads": @0} mutableCopy];
+    }
+    self.diagnosticState[@"stage"] = stage;
+    self.diagnosticState[@"elapsedMs"] = @((NSProcessInfo.processInfo.systemUptime - self.queryStartedAt) * 1000);
+    [self.diagnosticState addEntriesFromDictionary:details ?: @{}];
+    self.diagnosticInfo = self.diagnosticState.copy;
+}
 - (MusicApplication *)application {
     if (!_application) {
-        _application = (MusicApplication *)[SBApplication applicationWithBundleIdentifier:@"com.apple.Music"];
+        // The factory returns a shared instance. Each independent provider
+        // needs its own context/delegate so playlist discovery cannot steal
+        // error callbacks from an overlapping artwork scan.
+        _application = (MusicApplication *)[[SBApplication alloc] initWithBundleIdentifier:@"com.apple.Music"];
         AMMusicErrorDelegate *delegate = [AMMusicErrorDelegate new];
         delegate.owner = self;
         _application.delegate = delegate;
@@ -136,8 +158,16 @@ static BOOL AMIsCloud(NSDictionary *track) {
 - (NSArray *)valuesFrom:(SBElementArray *)elements selector:(SEL)selector error:(NSError **)error {
     if ([self checkCancelled:error]) return nil;
     self.eventError = nil;
+    NSString *stage = [@"values." stringByAppendingString:NSStringFromSelector(selector)];
+    NSTimeInterval started = NSProcessInfo.processInfo.systemUptime;
+    BOOL hasBatchSelector = [elements respondsToSelector:@selector(arrayByApplyingSelector:)];
+    [self recordStage:stage details:@{@"collectionType": elements ? NSStringFromClass([elements class]) : @"nil",
+        @"getterStrategy": hasBatchSelector ? @"arrayByApplyingSelector" : @"arrayValueForKey",
+        @"getterBatches": @([self.diagnosticState[@"getterBatches"] unsignedIntegerValue] + 1)}];
     @try {
-        id values = [elements arrayByApplyingSelector:selector];
+        id values = hasBatchSelector ? [elements arrayByApplyingSelector:selector] : [(NSArray *)elements valueForKey:NSStringFromSelector(selector)];
+        [self recordStage:stage details:@{@"batchElapsedMs": @((NSProcessInfo.processInfo.systemUptime - started) * 1000),
+            @"valueCount": @([values isKindOfClass:NSArray.class] ? [values count] : 0), @"eventErrorCode": @(self.eventError.code)}];
         if (self.eventError || ![values isKindOfClass:NSArray.class]) {
             if (error) *error = AMDiagnosticError([self sanitizedEventError], [@"values." stringByAppendingString:NSStringFromSelector(selector)],
                 @{@"resultType": values ? NSStringFromClass([values class]) : @"nil", @"eventErrorCode": @(self.eventError.code)});
@@ -150,6 +180,8 @@ static BOOL AMIsCloud(NSDictionary *track) {
         }
         return values;
     } @catch (__unused NSException *exception) {
+        [self recordStage:stage details:@{@"batchElapsedMs": @((NSProcessInfo.processInfo.systemUptime - started) * 1000),
+            @"exceptionType": exception.name ?: @"NSException", @"eventErrorCode": @(self.eventError.code)}];
         if (error) *error = AMDiagnosticError([self sanitizedEventError], [@"values." stringByAppendingString:NSStringFromSelector(selector)],
             @{@"eventErrorCode": @(self.eventError.code)});
         return nil;
@@ -318,8 +350,10 @@ static BOOL AMIsCloud(NSDictionary *track) {
     if ([self checkCancelled:error]) return nil;
     self.eventError = nil;
     @try {
+        [self recordStage:@"played.filter" details:nil];
         SBElementArray *playedTracks = (id)[tracks filteredArrayUsingPredicate:
             [NSPredicate predicateWithFormat:@"playedCount > 0"]];
+        [self recordStage:@"played.filtered" details:@{@"filteredCollectionType": playedTracks ? NSStringFromClass([playedTracks class]) : @"nil"}];
         return [self optionalDatesForTracks:playedTracks selector:@selector(playedDate) error:error];
     } @catch (__unused NSException *exception) {
         if (error) *error = AMDiagnosticError([self sanitizedEventError], @"tracks.playedDateCandidates", nil);
@@ -347,6 +381,8 @@ static BOOL AMIsCloud(NSDictionary *track) {
                 @"Music changed while dates were being read. Refresh again."), [@"tracks.dateIdentity." stringByAppendingString:field], nil);
             return nil;
         }
+        [self recordStage:[@"dates.vector." stringByAppendingString:field]
+            details:@{@"dateIDCount": @(ids.count), @"dateValueCount": @(dates.count)}];
         NSMutableDictionary *result = [NSMutableDictionary dictionary];
         if (dates.count == ids.count) {
             for (NSUInteger i = 0; i < ids.count; i++) {
@@ -356,17 +392,29 @@ static BOOL AMIsCloud(NSDictionary *track) {
             }
             return result.copy;
         }
-        // A playlist outsider or played track can legitimately have no date.
-        // Only in the sparse case pay for individual, ID-checked getters.
+        // Canonicalize once before individual getters. Index references into a
+        // filtered query can otherwise re-evaluate that query on every access.
+        [self recordStage:[@"dates.canonicalize." stringByAppendingString:field] details:nil];
+        id resolved = [tracks respondsToSelector:@selector(get)] ? [tracks get] : tracks;
+        if (self.eventError || ![resolved isKindOfClass:NSArray.class] || [resolved count] != ids.count) {
+            if (error) *error = AMDiagnosticError(self.eventError ? [self sanitizedEventError] : nil,
+                [@"dates.canonicalize." stringByAppendingString:field],
+                @{@"expectedCount": @(ids.count), @"resolvedCount": @([resolved respondsToSelector:@selector(count)] ? [resolved count] : 0)});
+            return nil;
+        }
+        NSArray *canonicalTracks = resolved;
         for (NSUInteger i = 0; i < ids.count; i++) {
             if ([self checkCancelled:error]) return nil;
-            MusicTrack *track = [tracks objectAtIndex:i];
+            MusicTrack *track = canonicalTracks[i];
             self.eventError = nil;
+            [self recordStage:[@"dates.individualIdentity." stringByAppendingString:field]
+                details:@{@"fallbackReads": @(i), @"dateIDCount": @(ids.count)}];
             if (![AMString(track.persistentID) isEqualToString:ids[i]]) {
                 if (error) *error = self.eventError ? [self sanitizedEventError] : AMError(AppleMusicLibraryErrorLibraryChanged,
                     @"Music changed while dates were being read. Refresh again.");
                 return nil;
             }
+            [self recordStage:[@"dates.individualValue." stringByAppendingString:field] details:@{@"fallbackReads": @(i + 1)}];
             id date = selector == @selector(dateAdded) ? track.dateAdded : track.playedDate;
             if (self.eventError) {
                 if ([self isMissingObjectError]) { self.eventError = nil; continue; }
@@ -466,6 +514,10 @@ static BOOL AMIsCloud(NSDictionary *track) {
 @end
 
 @implementation AppleMusicLibrary
+- (NSDictionary<NSString *, id> *)debugInfo {
+    if ([self.source respondsToSelector:@selector(diagnosticInfo)]) return [self.source diagnosticInfo] ?: @{};
+    return @{};
+}
 - (instancetype)initWithPreferences:(Preferences *)preferences {
     return [self initWithPreferences:preferences source:[AMMusicSource new] artworkStore:[AppleMusicArtworkStore new]];
 }
@@ -491,6 +543,12 @@ static BOOL AMIsCloud(NSDictionary *track) {
     return generation;
 }
 - (void)finish:(NSUInteger)generation result:(id)result error:(NSError *)error {
+    NSDictionary *query = self.debugInfo;
+    if (error && query.count) {
+        NSMutableDictionary *diagnostics = [error.userInfo[@"diagnostics"] mutableCopy] ?: [NSMutableDictionary dictionary];
+        diagnostics[@"sourceQuery"] = query;
+        error = AMDiagnosticError(error, error.userInfo[@"stage"] ?: query[@"stage"] ?: @"provider.operation", diagnostics);
+    }
     [self.stateLock lock];
     void (^completion)(id, NSError *) = nil;
     if (generation == self.generation) { completion = self.pendingCompletion; self.pendingCompletion = nil; }
@@ -648,11 +706,13 @@ static BOOL AMIsCloud(NSDictionary *track) {
     });
 }
 - (void)probeLibraryWithCompletion:(void (^)(NSDictionary<NSString *, NSNumber *> *, NSError *))completion {
+    NSInteger mode = self.preferences.mode >= 6 && self.preferences.mode <= 11 ? self.preferences.mode : 6;
+    NSString *playlistID = [self.preferences.appleMusicPlaylistID copy];
     NSUInteger generation = [self beginOperation:^(id result, NSError *error) { completion(result, error); }];
     dispatch_async(self.queue, ^{
         @autoreleasepool {
             [self configureCancellationForGeneration:generation];
-            [self configureQueryMode:6];
+            [self configureQueryMode:mode];
             NSError *error;
             NSString *identifier = [self.source libraryIdentifierWithError:&error];
             if (!identifier) {
@@ -662,15 +722,23 @@ static BOOL AMIsCloud(NSDictionary *track) {
             if (!playlists) {
                 [self finish:generation result:nil error:error.userInfo[@"stage"] ? error : AMDiagnosticError(error, @"probe.playlists", nil)]; return;
             }
-            NSArray<NSDictionary *> *tracks = [self.source tracksForPlaylistIdentifier:nil error:&error];
+            if (mode == 9 && !playlistID.length) {
+                [self finish:generation result:nil error:AMDiagnosticError(AMError(AppleMusicLibraryErrorInvalidResponse,
+                    @"Choose a Music playlist before inspecting this source."), @"probe.playlistSelection", nil)]; return;
+            }
+            NSArray<NSDictionary *> *tracks = [self.source tracksForPlaylistIdentifier:mode == 9 ? playlistID : nil error:&error];
             if (!tracks) {
                 [self finish:generation result:nil error:error.userInfo[@"stage"] ? error : AMDiagnosticError(error, @"probe.tracks", nil)]; return;
             }
             NSUInteger cloud = 0, samples = 0, readable = 0;
             NSUInteger cloudWithoutLocalAudio = 0, readableWithoutLocalAudio = 0, locationUnknown = 0;
             NSMutableArray *candidates = [NSMutableArray array];
-            for (NSDictionary *track in tracks) if (AMIsCloud(track)) { cloud++; [candidates addObject:track]; }
-            for (NSDictionary *track in tracks) if (!AMIsCloud(track)) [candidates addObject:track];
+            NSArray<NSDictionary *> *groups = [self albumGroups:tracks mode:mode limit:NSUIntegerMax];
+            NSMutableArray<NSDictionary *> *selectedTracks = [NSMutableArray array];
+            for (NSDictionary *group in groups) [selectedTracks addObjectsFromArray:group[@"tracks"]];
+            for (NSDictionary *track in tracks) if (AMIsCloud(track)) cloud++;
+            for (NSDictionary *track in selectedTracks) if (AMIsCloud(track)) [candidates addObject:track];
+            for (NSDictionary *track in selectedTracks) if (!AMIsCloud(track)) [candidates addObject:track];
             for (NSDictionary *track in candidates) {
                 if ([self isCancelled:generation]) return;
                 if (samples == 5) break;
@@ -690,7 +758,7 @@ static BOOL AMIsCloud(NSDictionary *track) {
             if (![self verifyLibrary:identifier generation:generation error:&error]) {
                 [self finish:generation result:nil error:error.userInfo[@"stage"] ? error : AMDiagnosticError(error, @"probe.verifyLibrary", nil)]; return;
             }
-            NSDictionary *counts = @{@"tracks": @(tracks.count), @"albums": @([self albumGroups:tracks mode:6 limit:NSUIntegerMax].count),
+            NSDictionary *counts = @{@"queryMode": @(mode), @"tracks": @(tracks.count), @"albums": @(groups.count), @"selectedTracks": @(selectedTracks.count),
                 @"playlists": @(playlists.count), @"cloudTracks": @(cloud), @"artworkSamples": @(samples), @"readableArtworkSamples": @(readable),
                 @"cloudSamplesWithoutLocalAudio": @(cloudWithoutLocalAudio), @"readableArtworkWithoutLocalAudio": @(readableWithoutLocalAudio),
                 @"audioLocationUnknownSamples": @(locationUnknown)};

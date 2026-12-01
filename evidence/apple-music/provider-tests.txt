@@ -117,6 +117,7 @@ PASS Mode 11 accepts scripting string/enum/type/bool/integer/date descriptors
 PASS Quick probe counts descriptor-valued cloud tracks and album metadata
 PASS All-album adapter accepts the 3425-track sparse-date library fixture
 PASS All-album mode never requests optional played dates
+PASS All-album metadata uses bounded batched getters for 3425 tracks
 PASS Quick probe succeeds with 3425 tracks and only 1193 available play dates
 PASS Quick probe resets query mode and never invokes a played-date getter
 PASS Recent-playback adapter maps only the 1193 played candidates by persistent identifier
@@ -124,6 +125,7 @@ PASS Played-date batching is restricted to the playedCount > 0 candidate collect
 PASS Aligned candidate dates remain attached to the correct track and never-played tracks stay undated
 PASS Sparse candidate fallback excludes the missing date instead of shifting the rest of the vector
 PASS Sparse fallback uses identity-checked individual getters only for played candidates
+PASS Sparse played-date fallback resolves the candidate collection once instead of reevaluating indexed filters
 PASS Mixed audio-location probe stays within its five-sample bound
 PASS Probe distinguishes cloud absent/present/unknown locations without counting non-cloud missing audio
 PASS Audio-location existence is queried only for the sampled artwork candidates
@@ -147,6 +149,39 @@ PASS Recently-added sparse fallback uses only addition-date getters after one sp
 PASS Fetch completion is delivered on main
 PASS Fetch reaches a terminal completion
 PASS Recently-added albums exclude missing and old dates while keeping true recency order
+PASS Probe mode 6 uses selected Apple Music query or safe all-album legacy fallback
+PASS Probe result reports the exercised query mode and selected track count
+PASS Provider debug information contains only static query stages and count/timing fields
+PASS Probe mode 7 uses selected Apple Music query or safe all-album legacy fallback
+PASS Probe result reports the exercised query mode and selected track count
+PASS Provider debug information contains only static query stages and count/timing fields
+PASS Probe mode 8 uses selected Apple Music query or safe all-album legacy fallback
+PASS Probe result reports the exercised query mode and selected track count
+PASS Provider debug information contains only static query stages and count/timing fields
+PASS Probe mode 9 uses selected Apple Music query or safe all-album legacy fallback
+PASS Probe result reports the exercised query mode and selected track count
+PASS Selected-playlist probe forwards the saved playlist identifier
+PASS Provider debug information contains only static query stages and count/timing fields
+PASS Probe mode 10 uses selected Apple Music query or safe all-album legacy fallback
+PASS Probe result reports the exercised query mode and selected track count
+PASS Provider debug information contains only static query stages and count/timing fields
+PASS Probe mode 11 uses selected Apple Music query or safe all-album legacy fallback
+PASS Probe result reports the exercised query mode and selected track count
+PASS Provider debug information contains only static query stages and count/timing fields
+PASS Probe mode 0 uses selected Apple Music query or safe all-album legacy fallback
+PASS Probe result reports the exercised query mode and selected track count
+PASS Provider debug information contains only static query stages and count/timing fields
+PASS Probe mode 5 uses selected Apple Music query or safe all-album legacy fallback
+PASS Probe result reports the exercised query mode and selected track count
+PASS Provider debug information contains only static query stages and count/timing fields
+PASS Probe mode 99 uses selected Apple Music query or safe all-album legacy fallback
+PASS Probe result reports the exercised query mode and selected track count
+PASS Provider debug information contains only static query stages and count/timing fields
+PASS Recent-playback probe reports only albums inside its selected recency window
+PASS Recent-playback probe samples selected artwork and excludes old or never-played cloud tracks
+PASS Recent-playback filtering supports an ordinary NSArray of candidates with a missing optional date
+PASS Plain-array fallback reads only played candidate dates and leaves never-played tracks untouched
+PASS Scripting adapter diagnostics exclude library identifiers, track identifiers, titles, and paths
 
-Apple Music provider assertions: 149; failures: 0
+Apple Music provider assertions: 184; failures: 0
 All sources were injected fixtures. No Music Apple Events, authorization, personal defaults, or network access occurred.

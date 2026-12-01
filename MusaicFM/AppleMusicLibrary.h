@@ -29,11 +29,14 @@ typedef NS_ERROR_ENUM(AppleMusicLibraryErrorDomain, AppleMusicLibraryError) {
 - (void)setQueryMode:(NSInteger)mode;
 // Probe only: absence is distinct from an unsupported/unknown location getter.
 - (BOOL)trackHasLocalLocation:(NSString *)identifier known:(BOOL *)known;
+// Static stage codes, timings, numeric counts, and class names only.
+- (NSDictionary<NSString *, id> *)diagnosticInfo;
 @end
 
 @interface AppleMusicLibrary : NSObject
 @property (atomic, copy, readonly, nullable) NSString *libraryIdentifier;
 @property (atomic, copy, readonly) NSDictionary<NSString *, NSNumber *> *statistics;
+@property (atomic, copy, readonly) NSDictionary<NSString *, id> *debugInfo;
 
 - (instancetype)initWithPreferences:(Preferences *)preferences;
 - (instancetype)initWithPreferences:(Preferences *)preferences
@@ -46,6 +49,7 @@ typedef NS_ERROR_ENUM(AppleMusicLibraryErrorDomain, AppleMusicLibraryError) {
 - (void)loadPlaylistsWithCompletion:(void (^)(NSArray<NSDictionary *> *_Nullable playlists, NSError *_Nullable error))completion;
 - (void)fetchArtworkWithProgress:(nullable void (^)(NSUInteger completed, NSUInteger total))progress
                      completion:(void (^)(NSArray<Artwork *> *_Nullable artworks, NSError *_Nullable error))completion;
+// Inspects the configured source (modes 6...11; legacy modes default to 6).
 // Counts only; samples at most five artwork records and writes no cache files.
 - (void)probeLibraryWithCompletion:(void (^)(NSDictionary<NSString *, NSNumber *> *_Nullable counts, NSError *_Nullable error))completion;
 - (void)cancel;
