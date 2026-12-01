@@ -72,9 +72,11 @@ After setting five rows and a six-second delay, Save Settings completed and the 
 
 The exact candidate's actual system preview passed after System Settings and the stale `legacyScreenSaver` host were quit normally and reopened. `lsof` confirmed that both fresh host processes had only the candidate acceptance saver mapped, with no other MusaicFM module. With the helper still closed after saving mode `11`, the preview rendered the real cached Apple Music wall in five rows. Observations across frames showed flips and changing covers. This establishes candidate rendering from the saved local cache in Apple's system preview, separately from the companion and fixture harness.
 
-### Remaining acceptance
+### Full-screen confirmation and remaining limits
 
-Full-screen manual confirmation is pending. Idle/lock-screen operation, sleep/wake, reboot and multiple displays remain unverified. The earlier cloud samples had unknown local-audio locations; these live source checks do not establish readable artwork for a confirmed cloud-only track. The candidate is not yet claimed fully accepted, notarized or published.
+After the system-host preview, the user ran its full-screen Preview and confirmed: "Covers appeared and animated." This is user-observed live full-screen acceptance on this Mac, separately from the automated fixture checks.
+
+Idle activation and lock/unlock, sleep/wake, reboot and multiple displays remain unverified. The earlier cloud samples had unknown local-audio locations; these live source checks do not establish readable artwork for a confirmed cloud-only track. The six sources, cancellation, persistence, local-cache system preview and manual full-screen animation have passed on this Mac. No notarized release has been published.
 
 ## Scope of proof
 

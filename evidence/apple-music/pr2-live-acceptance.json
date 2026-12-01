@@ -95,11 +95,15 @@
     "release_build": "pass without compiler warnings"
   },
   "remaining_unverified": [
-    "manual full-screen check pending",
     "idle activation and lock/unlock",
     "sleep/wake and reboot",
     "multiple displays",
     "cloud artwork with confirmed absent local audio"
   ],
-  "privacy": "Counts and aggregate outcomes only; no library IDs, account details, playlist names, track metadata, audio paths or artwork copied into this report."
+  "privacy": "Counts and aggregate outcomes only; no library IDs, account details, playlist names, track metadata, audio paths or artwork copied into this report.",
+  "full_screen": {
+    "method": "user operated System Settings full-screen Preview after the system-host check",
+    "user_confirmation": "Covers appeared and animated",
+    "status": "pass"
+  }
 }
